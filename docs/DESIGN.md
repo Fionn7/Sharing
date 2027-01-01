@@ -40,7 +40,7 @@
 
 - `--font-display` / `--font-sans` 均为系统字体栈：`"Segoe UI Variable Text" / "Segoe UI" / system-ui`，中文 `"Microsoft YaHei UI"`。
 - 不使用 `@font-face`，不下载字体文件；Edge / Windows 11 上直接获得原生渲染，其他系统自动回退到系统 sans。
-- 站点主标题（Hero）约 48–61px / 600（1440px 下为 61px），区块标题 22px / 600，卡片标题 17px / 600，正文 15px，辅助文字 11.5–13px。没有文章正文样式。
+- 站点主标题（Hero）约 38–61px / 600（1440px 下为 61px），区块标题 22px / 600，卡片标题 17px / 600，正文 15px，辅助文字 11.5–13px。没有文章正文样式。
 
 ## 4. 组件
 
