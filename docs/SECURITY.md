@@ -58,7 +58,8 @@
 ### 前端与响应头
 
 - 静态页面 `_headers`：
-  - 严格 CSP：`script-src 'self' https://cdn.jsdelivr.net https://esm.sh https://static.cloudflareinsights.com`（**无 `unsafe-inline`**），`frame-ancestors 'none'`，`object-src 'none'`，`base-uri 'self'`，`form-action 'self'`；
+  - CSP：`script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://esm.sh https://static.cloudflareinsights.com`，`frame-ancestors 'none'`，`object-src 'none'`，`base-uri 'self'`，`form-action 'self'`；
+  - `script-src` 中的 `'unsafe-inline'` 是为了兼容 Cloudflare 在边缘自动注入的 Bot Detection 内联脚本（其含随机 ray/时间戳，哈希每次不同，无法用 hash 白名单）。本站第一方脚本全部是外部文件，JS 中不使用内联事件处理器，用户数据也不拼入脚本。**如果关闭 Cloudflare 的 Bot Fight Mode / JavaScript Detections，可以删掉 `'unsafe-inline'`，恢复更严格的脚本来源限制。**
   - `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy`；
   - 静态资源 7 天缓存；HTML 由默认策略重新验证；
   - `/assets/*` 允许跨域读取（字体与 SRI 脚本需要）。

@@ -9,6 +9,7 @@
     "dev": "npm run build && wrangler dev",
     "deploy": "npm run build && wrangler deploy",
     "migrate": "node scripts/migrate-github-to-r2.mjs",
+    "verify:migration": "node scripts/verify-migration.mjs",
     "test:api": "node scripts/smoke-test.mjs",
     "typecheck": "tsc --noEmit"
   },

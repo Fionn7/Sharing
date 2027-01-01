@@ -57,7 +57,10 @@ const BASE_HEADERS: Record<string, string> = {
 
 const SHARE_PAGE_CSP = [
   "default-src 'self'",
-  "script-src 'self' https://cdn.jsdelivr.net https://esm.sh https://static.cloudflareinsights.com",
+  // 'unsafe-inline' is required for the bot-detection script Cloudflare injects
+  // into HTML at the edge (its hash changes per request). All first-party
+  // scripts remain external files and the app never builds inline handlers.
+  "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://esm.sh https://static.cloudflareinsights.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self'",
@@ -202,7 +205,7 @@ function htmlError(status: number, title: string, message: string): Response {
       'Cache-Control': 'no-store',
       ...BASE_HEADERS,
       'X-Frame-Options': 'DENY',
-      'Content-Security-Policy': "default-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+      'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src 'self' data:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
     },
   });
 }
