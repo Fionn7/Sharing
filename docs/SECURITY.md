@@ -53,16 +53,16 @@
   - 文本/代码、HTML 一律以 `text/plain` 返回，前端用 `textContent` 显示；
   - SVG 预览响应带 `Content-Security-Policy: sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:`，避免直接打开时执行脚本；
   - HTML 文件不会作为页面预览；
-  - `/preview` 响应不设 `X-Frame-Options`，仅 `frame-ancestors 'self'`，允许同源 iframe 显示 PDF；页面级响应为 `X-Frame-Options: DENY`。
+  - 预览不再使用 iframe：PDF、Office、图片、音视频都由同源页面用 fetch / PDF.js / 本地解析库渲染；非 SVG 的 inline `/preview` 响应设置 `frame-ancestors 'none'`，页面级响应为 `X-Frame-Options: DENY`。
 
 ### 前端与响应头
 
 - 静态页面 `_headers`：
-  - CSP：`script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://esm.sh https://static.cloudflareinsights.com`，`frame-ancestors 'none'`，`object-src 'none'`，`base-uri 'self'`，`form-action 'self'`；
+  - CSP：`script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com`，`connect-src 'self' https://cloudflareinsights.com https://static.cloudflareinsights.com`，`font-src 'self' data: blob:`，`worker-src 'self' blob:`，`frame-ancestors 'none'`，`object-src 'none'`，`base-uri 'self'`，`form-action 'self'`；已移除 jsDelivr 与 esm.sh；
   - `script-src` 中的 `'unsafe-inline'` 是为了兼容 Cloudflare 在边缘自动注入的 Bot Detection 内联脚本（其含随机 ray/时间戳，哈希每次不同，无法用 hash 白名单）。本站第一方脚本全部是外部文件，JS 中不使用内联事件处理器，用户数据也不拼入脚本。**如果关闭 Cloudflare 的 Bot Fight Mode / JavaScript Detections，可以删掉 `'unsafe-inline'`，恢复更严格的脚本来源限制。**
   - `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy`；
-  - 静态资源 7 天缓存；HTML 由默认策略重新验证；
-  - `/assets/*` 允许跨域读取（SRI 脚本与字体文件需要；当前不使用自托管 webfont）。
+  - 静态资源 7 天缓存，CSS/JS 通过 `?v=` 版本号更新，第三方库按版本号分目录；HTML 由默认策略重新验证；
+  - `/assets/*` 不再设置 `Access-Control-Allow-Origin: *`；字体使用系统 Segoe UI，不加载 webfont。
 - 分享页与错误页由 Worker 直接返回，单独设置 CSP / `no-referrer` / `DENY`。
 - API 响应统一 `Cache-Control: no-store`。
 - 前端所有动态文本/属性用 `escapeHTML()`；文件列表与预览面板不再把文件名拼进内联事件处理器，而是用 `data-key` + 事件委托；`ICON_KINDS` 白名单限制图标 symbol 名称。
@@ -71,12 +71,16 @@
 
 ### 供应链
 
-- 首页不加载任何第三方脚本。
-- 仅在预览 Office 文件时加载：
-  - `jszip@3.10.1`、`docx-preview@0.3.3`、`xlsx@0.18.5`（jsDelivr，固定版本 + SRI + `crossorigin="anonymous"`）；
-  - `pptx-preview@1.0.7`（esm.sh，动态 `import()`，**无法使用 SRI**）。
-- 若希望彻底消除第三方脚本风险：把这几份库自托管到 `public/assets/vendor/`，并更新 `preview.js` 的 URL 与 CSP 即可（本项目未采用，因为首屏已不加载它们且体积较大）。
-- 字体使用系统 Segoe UI（不加载 webfont）；图标与背景图自托管。
+- 首页不加载任何第三方脚本；运行时不请求 CDN。
+- 所有预览库都自托管在 `public/assets/vendor/<name>/<version>/`，只在打开对应文件时动态加载：
+  - PDF.js 6.5.438（Apache-2.0）：`pdf.min.mjs`、主 worker、渲染 worker、cmaps、standard fonts、wasm、iccs；
+  - docx-preview 0.4.1（Apache-2.0）与 JSZip 3.10.2（MIT）；
+  - SheetJS Community Edition 0.20.3（Apache-2.0，官方 CDN 包，修复了 npm 0.18.5 的 prototype pollution / ReDoS 告警）；
+  - pptx-preview 1.0.7（ISC），用 esbuild 打包其依赖 tslib、lodash、uuid、ECharts、ZRender、JSZip；
+  - highlight.js 11.13.0（BSD-3-Clause）。
+- `scripts/copy-vendor.mjs` 负责复制 PDF.js 资源和重新打包 pptx-preview；`npm run build` / `npm run deploy` 会先执行它。版本与许可清单见 [THIRD-PARTY.md](THIRD-PARTY.md)。
+- `npm audit` 仍报告的中危告警集中在 pptx-preview 传递依赖：ECharts 5.6 的 Lines 交互式 tooltip XSS、uuid 10 的 v3/v5/v6 buffer 边界；本站只做静态幻灯片渲染，不调用相关路径。`wrangler` / `miniflare` / `ws` 的告警属于开发工具，不进入 Worker 或浏览器产物。升级上游依赖时再跟随处理。
+- 字体使用系统 Segoe UI（不加载 webfont）；图标、背景图与预览库全部自托管。旧的 jsDelivr / esm.sh 地址和 SRI 机制已移除。
 
 ## 3. 上线后必须做的事
 
@@ -99,7 +103,7 @@
 - 只有单管理员密码，没有 2FA、账户体系或登录审计；忘记密码需在 Cloudflare 重新 `wrangler secret put ADMIN_PASSWORD`。
 - 分享链接是无状态 bearer token，无法“单独提前撤销某一条”；删除文件或轮换 `SHARE_SECRET` 才会失效。
 - 公开模式下，文件列表与文件本身是公开的；这是“博客资料库”的产品选择，不是漏洞。需要私密时把 `LIBRARY_PUBLIC` 设为 `"false"`。
-- 预览用的 `pptx-preview` 来自 esm.sh，无法加 SRI；若对供应链要求高，请自托管。
+- 预览全部在浏览器本地完成：复杂 Word/PPT 的保真度受解析库限制；旧版二进制 `.doc` / `.ppt` 不提供在线预览；扫描版 PDF 没有文字层；大 Office 文件在低配设备上解析可能较慢。需要像素级还原时请下载后用 Office 打开。
 - 上传大小受 Workers 请求体限制（默认 100 MB）；大文件请改为 R2 S3 预签名直传。
 - 旧的 GitHub 仓库历史（含早期提交）可能仍保留已删除的文件；仅删除 Release 资产不够彻底，需评估是否需要清理历史或重建仓库。
 

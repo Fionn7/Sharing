@@ -50,14 +50,26 @@
 - **手记**：三列白色卡片（≤760px 单列），圆角 12px、1px 边框、悬浮时轻微阴影；卡片包含日期、标题、摘要、标签和箭头。
 - **文件**：一张白色大卡片，顶部为搜索框 + 分类筛选（胶囊选中态），下方为列表行：文件类型图标、文件名、类别标签、大小、日期、预览/下载（管理员额外有分享/删除）。图标按钮 32px，悬停有浅灰底；行悬停为浅灰背景。移动端隐藏大小/日期列，把它们并入文件名下方，操作按钮移到第二行。
 - **关于**：左右两张卡片，左边站点说明，右边事实表（这里有什么 / 怎么找到我 / 订阅 / 关于文件）。
-- **对话框**：原生 `<dialog>`，白/深色卡片 + 12px 圆角；登录、分享、预览都使用标准表单控件。预览为全屏深色舞台，顶部白/深色工具栏、底部下载与关闭按钮；文本/代码以等宽字体呈现。
+- **对话框**：原生 `<dialog>`，白/深色卡片 + 12px 圆角；登录、分享、预览都使用标准表单控件。预览为全屏深色舞台，顶部白/深色标题栏，底部下载与关闭按钮；阅读区使用自带查看器工具栏，文档以白色纸页承载。
 - **分享页**：同款顶栏、标题、白色卡片与预览区；分享文件信息只保留文件名、大小、有效期。
+
+### 预览器
+
+- 统一结构：`.viewer`（深色舞台）→ `.viewer-bar`（类型徽标、页数/行列/尺寸提示与工具）→ `.viewer-stage`（可滚动阅读区）。查看器由 `public/assets/preview.js` 在首页弹窗和分享页复用。
+- PDF：PDF.js 渲染画布 + 透明文字层，连续滚动；工具栏有上一页/下一页、页码输入、缩放、适应宽度和新标签打开。页面尺寸先全部测量、画布与文字层按视口懒加载；`100%` 按 72 pt = 96 CSS px 的惯例换算。
+- Word：docx-preview 渲染 `.docx` 页面，保留源文档段落与配色；工具栏支持缩放和适应宽度。`.doc` 旧二进制格式只提供下载。
+- Excel：SheetJS 解析 `.xls` / `.xlsx`，按工作表分标签，标签支持左右方向键/Home/End；只渲染当前工作表，切换时显示行×列数。`.xls` 旧格式可用，`.xlsx` 表格保留单元格样式但去掉脚本/事件等危险属性。
+- PPT：pptx-preview 渲染 `.pptx`，每次只挂载一页，按页翻页；渲染宽度按容器和幻灯片宽高比计算，超大/超宽时在阅读区内滚动。
+- 图片：适应窗口 / 1:1 / 缩放；文本与代码：等宽字体、highlight.js 主题色（浅/深色各一套）、复制；音视频：原生控件并在关闭预览时停止播放。
+- 所有按钮 32px 高、4px 圆角、深色工具条；`.viewer-stage` 可聚焦并用方向键滚动，工具栏在窄屏自动换行。
 
 ## 5. 交互与无障碍
 
 - 所有可交互元素有 `:focus-visible` 蓝色描边；含“跳到正文”跳过链接。
 - 文件列表使用 `role="list"` / `role="listitem"`；图标按钮均有 `aria-label`；筛选按钮有 `aria-pressed`；列表、上传、toast 有 `aria-live`。
-- 颜色对比按 WCAG AA 调整；浅色和深色主题均通过 axe-core 扫描（首页、手记页、分享页、移动端，0 违规）。
+- 颜色对比按 WCAG AA 调整；浅色和深色主题均通过 axe-core 扫描（首页、手记页、分享页、移动端，以及预览弹窗的工具栏、PDF、Excel、PPT、代码与图片区域，0 违规）。
+- 预览阅读区使用 `role="region"` 并有可读名称；Excel 标签是标准 `tablist`/`tab`/`tabpanel`；复制按钮会反馈“已复制/复制失败”；PDF 加载失败时有下载兜底，加密 PDF 提供密码输入与错误提示。
+- Word 文档正文保留源文档自身的配色，站点不强制改写；因此预览弹窗的 axe 检查排除了 `.office-doc` 正文区域，只检查查看器界面。若需要强制正文对比度，应由文档作者调整原文件。
 - 原生 `<dialog>` 负责焦点管理；上传使用 XHR 显示真实进度，失败可重试/移除；Office 解析库只在预览对应文件时加载。
 - 尊重 `prefers-reduced-motion`；首屏不使用入场动画，避免 LCP 延迟。
 
@@ -65,14 +77,16 @@
 
 | 指标 | 旧版（深色玻璃拟态） | 当前版本 |
 | --- | --- | --- |
-| 首页传输体积 | 约 960 KB | 生产端约 **169 KiB**（本地约 144 KiB） |
+| 首页传输体积 | 约 960 KB | 生产端约 **165 KiB**（本地约 143 KiB） |
 | webfont | Instrument Serif + Noto Serif SC（约 230 KB） | 无，使用系统字体 |
 | 首屏第三方脚本 | Tailwind CDN、Font Awesome、Office 解析库 | 无（Office 库按需加载） |
+| 预览依赖 | PDF iframe + jsDelivr / esm.sh 上的 Office 库 | 7.6 MB 自托管 vendor 全部按需加载，首屏不加载；无运行时 CDN 请求 |
+| 大 PDF | 交给浏览器内置查看器 | 292 页 / 20 MB 示例：本地打开约 0.9 s，跳页约 0.5 s（页面懒渲染） |
 | Lighthouse 移动端（本地） | 63 / 72 / 75 / 83 | **100 / 100 / 100 / 100** |
 | Lighthouse 移动端（生产） | — | **98 / 100 / 82 / 92** |
-| 首屏 FCP / LCP（生产） | FCP 4.9s / LCP 7.1s | FCP 1.7s / LCP 2.2s |
+| 首屏 FCP / LCP（生产） | FCP 4.9s / LCP 7.1s | FCP 1.9s / LCP 2.0s（TBT 20ms，CLS 0） |
 
-生产端 Best Practices 82 与 SEO 92 的扣分来自 Cloudflare 边缘注入的 Bot Detection 脚本（使用了已弃用 API）以及 Cloudflare 托管的 `robots.txt`（含 Lighthouse 不认识的 `Content-Signal` 指令），不是站点代码；本地同一页面为 100 / 100 / 100 / 100。关闭 Bot Fight Mode 与托管 robots 后可消除。
+生产端 Best Practices 82 与 SEO 92 的扣分来自 Cloudflare 边缘注入的 Bot Detection 脚本（使用了已弃用 API）以及 Cloudflare 托管的 `robots.txt`（含 Lighthouse 不认识的 `Content-Signal` 指令），不是站点代码；本地同一页面为 100 / 100 / 100 / 100。关闭 Bot Fight Mode 与托管 robots 后可消除。Cloudflare 注入脚本的检查结果偶有波动（一次出现 Issues 面板的 CSP 告警，使 Best Practices 为 79；复测为 82），上表为最终复测值。
 
 ## 7. 内容与文案原则（去 AI 味）
 
@@ -86,7 +100,7 @@
 
 - `900px`：Hero 单列；关于卡片单列。
 - `760px`：手记单列；文件行隐藏大小/日期，显示在文件名下方；底部单列。
-- `600px`：缩小顶栏、Hero 间距、卡片内边距；分享按钮全宽。
+- `600px`：缩小顶栏、Hero 间距、卡片内边距；分享按钮全宽；预览器工具条换行，按钮缩到 30px，PDF/PPT 在阅读区内滚动，不产生页面横向溢出。
 - `480px`：文件行把操作按钮放到第二行；上传项换行。
 
 ## 9. 修改指引
@@ -96,6 +110,8 @@
 - 改图标：`public/assets/icons.svg` 添加 `<symbol>`，并在 `app.js` 的 `ICON_KINDS` 中加入 id。
 - 改 OG/图标：参考 `site-audit/make_fluent_assets.py`（生成 `og.jpg`、`favicon.svg`、`apple-touch-icon.png`）。
 - 新增文件类型图标颜色：在 CSS 的 `--kind-*` 变量与 `.file-icon[data-kind="..."]` 规则里补充。
+- 升级预览库：更新 `package.json` 依赖后运行 `npm run vendor`；同步修改 `preview.js` 顶部的 `VENDOR` 版本路径。`scripts/copy-vendor.mjs` 会重新复制 PDF.js 资源并用 esbuild 打包 pptx-preview。
+- 调整预览样式：查看器与各格式样式集中在 `styles.css` 的“Preview dialog and shared viewer”区块；变量 `--code-*`、`--syn-*` 控制代码浅/深色主题。
 
 ## 10. 素材
 

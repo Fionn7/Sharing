@@ -21,8 +21,9 @@
 | --- | --- | --- |
 | 文件存储 | GitHub Releases / Contents | Cloudflare R2（私有桶 + Worker 代理） |
 | 页面 | 深色玻璃拟态，单页文件工具 | Windows 11 / Edge 原生 Fluent 风格的个人博客，手记独立成页 |
+| 文件预览 | PDF 用 iframe；Office 库从 jsDelivr / esm.sh 加载；Excel 工作表纵向堆叠 | PDF.js 自托管查看器；Office 库全部本地化；Excel 工作表标签、代码高亮、图片缩放、PDF 密码提示 |
 | 字体与图标 | Tailwind CDN、Font Awesome CDN、运行时生成 CSS | 自托管 CSS + 系统 Segoe UI 字体 + 内联 SVG 图标（无 webfont） |
-| 首页体积 | 约 960 KB、首屏加载 Excel/Word/PPT 解析库 | 首屏约 169 KB（无 webfont），Office 库仅在打开对应文档时加载 |
+| 首页体积 | 约 960 KB、首屏加载 Excel/Word/PPT 解析库 | 首屏约 165 KiB（生产；本地约 143 KiB，无 webfont），预览库仅在打开对应文件时加载 |
 | 文案 | 偏抒情的模板化文案与示例手记 | 平实、具体的第一人称说明；界面统一使用“手记 / 文件” |
 | 后台 | 无鉴权，任何人可上传/删除/生成链接 | 管理员密码 + HttpOnly 签名 Cookie；写操作同源校验 |
 | 调试接口 | `/api/debug` 暴露 Token 前缀 | 已移除 |
@@ -30,7 +31,7 @@
 | 安全响应头 | 基本没有 | CSP、HSTS、X-Frame-Options、Referrer-Policy 等 |
 | 文件列表 | 每次请求都实时访问 GitHub API | R2 `list()`，元数据随对象保存 |
 
-详细的安全说明见 [docs/SECURITY.md](docs/SECURITY.md)，视觉规范见 [docs/DESIGN.md](docs/DESIGN.md)，GitHub 调研见 [docs/RESEARCH.md](docs/RESEARCH.md)。
+详细的安全说明见 [docs/SECURITY.md](docs/SECURITY.md)，视觉规范见 [docs/DESIGN.md](docs/DESIGN.md)，预览依赖与许可见 [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md)，调研记录见 [docs/RESEARCH.md](docs/RESEARCH.md)。
 
 ---
 
@@ -49,6 +50,7 @@
 │     ├─ app.js                # 首页：文件列表、预览、登录、上传、分享
 │     ├─ preview.js            # 供首页与分享页共用的预览渲染器
 │     ├─ share.js              # 分享页渲染入口
+│     ├─ vendor/               # 按版本自托管的预览库（PDF.js、Office、highlight.js 等）
 │     ├─ icons.svg             # 自定义 SVG 图标精灵
 │     ├─ hero-960.webp / hero-1440.webp
 │     ├─ og.jpg / favicon.svg / apple-touch-icon.png
@@ -61,11 +63,13 @@
 │  └─ content/notes/*.md       # 手记 Markdown + front matter
 ├─ scripts/
 │  ├─ build.mjs                # 生成首页、手记、RSS、sitemap、robots
+│  ├─ copy-vendor.mjs          # 复制/打包预览库到 public/assets/vendor
 │  ├─ smoke-test.mjs           # API 端到端冒烟测试（22 项）
 │  └─ migrate-github-to-r2.mjs # 旧 GitHub 文件 → R2 的一次性迁移脚本
 ├─ docs/
 │  ├─ DESIGN.md
 │  ├─ SECURITY.md
+│  ├─ THIRD-PARTY.md           # 预览库版本、许可与已知依赖告警
 │  └─ RESEARCH.md
 ├─ wrangler.toml
 ├─ package.json
@@ -98,6 +102,7 @@ MAX_UPLOAD_MB=100
 
 ```powershell
 npm run build       # 重新生成 public/ 下的 HTML / RSS / sitemap / robots
+npm run vendor      # 只重新复制/打包预览库；build 与 deploy 已自动执行
 npm run typecheck   # TypeScript 检查
 npm run test:api    # 需要先启动 npm run dev；默认使用 .dev.vars 里的管理员密码
 ```
@@ -185,10 +190,18 @@ npm run deploy
 - 上传：点击或拖拽多个文件，XHR 展示真实上传进度；保存后列表自动刷新。
 - 分享：在文件行点击分享图标 → 选择 1 小时 / 24 小时 / 3 天 / 7 天 → 生成签名链接。
 - 删除：会二次确认；删除后旧分享链接自动失效。
-- 支持在线预览：图片、PDF、文本/代码、音频、视频、Word（doc/docx）、Excel（xls/xlsx）、PowerPoint（ppt/pptx）。
-  - Office 解析库仅在第一次预览对应类型时动态加载，首屏不加载。
-  - 文本/代码预览以纯文本呈现，避免把上传的 HTML 当页面执行。
-  - SVG 预览由响应头 `Content-Security-Policy: sandbox` 隔离。
+- 支持在线预览：图片、PDF、文本/代码、音频、视频、Word（`.docx`）、Excel（`.xls` / `.xlsx`）、PowerPoint（`.pptx`）。
+  - PDF：PDF.js 连续滚动、翻页与页码跳转、缩放/适应宽度、文字选择（有文本层的 PDF）、加密 PDF 密码提示，以及在新标签页打开；页面按需渲染，大文件不会一次性解码全部页面。
+  - Word：docx-preview 本地渲染，支持缩放与适应宽度；Excel：SheetJS 本地解析，按工作表标签切换；PPT：pptx-preview 本地渲染，按页翻页。
+  - 图片支持适应窗口、1:1 与缩放；文本/代码使用 highlight.js 高亮并支持一键复制；超长文本（>2 MB）提示下载。
+  - 旧版二进制 `.doc` / `.ppt` 不标为可预览，直接下载；扫描版 PDF 没有文字层时只显示页面图像。
+- 所有预览库都自托管并按需加载；首屏不加载，运行时不访问 jsDelivr、esm.sh 或 Office Online，私有模式和分享页同样可用。
+- 文本/代码预览以纯文本/转义后的 HTML 呈现，避免把上传的 HTML 当页面执行。
+- SVG 预览由响应头 `Content-Security-Policy: sandbox` 隔离。
+
+![PDF 预览：PDF.js 查看器、文字层与工具栏](docs/images/preview.jpg)
+
+![Excel 预览：工作表标签与行列数提示](docs/images/preview-xlsx.jpg)
 
 ### 公开 / 私有模式
 
@@ -343,6 +356,7 @@ DSH 有一个官方可选插件「Change requests & worktrees / 变更请求与 
 ## 9. 参考与致谢
 
 - 界面方向：Windows 11 / Edge 原生 Fluent 风格（系统字体、Mica 式半透明页眉、圆角卡片、浅/深色自动切换）。
+- 文件预览组件：[PDF.js](https://github.com/mozilla/pdf.js)、[docx-preview](https://github.com/VolodymyrBaydalka/docxjs)、[JSZip](https://github.com/Stuk/jszip)、[SheetJS CE](https://sheetjs.com/)、[pptx-preview](https://www.npmjs.com/package/pptx-preview)、[highlight.js](https://github.com/highlightjs/highlight.js)，均按各自许可自托管；版本、许可与 `npm audit` 备注见 [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md)。
 - 调研过程中参考过的博客与文件分享项目见 [docs/RESEARCH.md](docs/RESEARCH.md)；旧的纸张/衬线方案已弃用。
 - R2 与 Workers 文档、社区项目见 [docs/RESEARCH.md](docs/RESEARCH.md)。
 

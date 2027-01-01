@@ -1,5 +1,3 @@
-import { renderPreview } from './preview.js?v=3';
-
 const ICON_KINDS = new Set([
   'file', 'pdf', 'word', 'excel', 'ppt', 'image', 'video', 'audio', 'archive', 'code', 'text',
   'arrow-right', 'arrow-left', 'arrow-up-right', 'arrow-up', 'chevron-right',
@@ -17,8 +15,12 @@ const state = {
   loading: false,
   shareFile: null,
   previewFile: null,
+  previewCleanup: null,
   maxUploadMB: 100,
 };
+
+let previewModulePromise = null;
+let previewRequestId = 0;
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
@@ -309,6 +311,24 @@ function updateFullscreenUi(dialog) {
   if (use) use.setAttribute('href', fullscreen ? '/assets/icons.svg#i-collapse' : '/assets/icons.svg#i-expand');
 }
 
+function previewLoadingMarkup() {
+  return '<div class="preview-loading" role="status"><span class="spinner" aria-hidden="true"></span><p>正在准备预览…</p></div>';
+}
+
+function previewLoadErrorMarkup(file) {
+  return `<div class="preview-fallback">${iconTag(file?.kind || 'file')}<strong>预览组件加载失败</strong><p>请刷新页面后重试，或下载文件查看。</p></div>`;
+}
+
+function loadPreviewModule() {
+  if (!previewModulePromise) {
+    previewModulePromise = import('./preview.js?v=5').catch((error) => {
+      previewModulePromise = null;
+      throw error;
+    });
+  }
+  return previewModulePromise;
+}
+
 function openPreview(file) {
   if (!file || !file.previewable) {
     triggerDownload(file);
@@ -333,13 +353,22 @@ function openPreview(file) {
   dialog.classList.remove('is-fullscreen');
   updateFullscreenUi(dialog);
   if (!dialog.open) dialog.showModal();
-  body.innerHTML = '';
-  renderPreview({
-    ext: file.ext,
-    url: filePath(file, 'preview'),
-    container: body,
-    name: file.name,
-    size: file.size,
+  const requestId = ++previewRequestId;
+  state.previewCleanup?.();
+  state.previewCleanup = null;
+  body.innerHTML = previewLoadingMarkup();
+  void loadPreviewModule().then(({ renderPreview }) => {
+    if (requestId !== previewRequestId || !dialog.open || state.previewFile !== file) return;
+    state.previewCleanup = renderPreview({
+      ext: file.ext,
+      url: filePath(file, 'preview'),
+      container: body,
+      name: file.name,
+      size: file.size,
+    });
+  }).catch(() => {
+    if (requestId !== previewRequestId || !dialog.open) return;
+    body.innerHTML = previewLoadErrorMarkup(file);
   });
   window.setTimeout(() => $('#previewCloseBtn')?.focus(), 20);
 }
@@ -698,10 +727,13 @@ function bindEvents() {
 
   $('#previewDialog')?.addEventListener('close', () => {
     const body = $('#previewBody');
+    previewRequestId += 1;
     if (body) {
       body.dataset.renderToken = 'closed';
-      body.replaceChildren();
     }
+    state.previewCleanup?.();
+    state.previewCleanup = null;
+    body?.replaceChildren();
     state.previewFile = null;
     const dialog = $('#previewDialog');
     dialog?.classList.remove('is-fullscreen');

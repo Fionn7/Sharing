@@ -1,4 +1,4 @@
-import { renderPreview, renderFallback } from './preview.js?v=3';
+import { renderPreview, renderFallback } from './preview.js?v=5';
 
 const container = document.getElementById('sharePreview');
 if (container) {
@@ -9,6 +9,7 @@ if (container) {
   if (!url) {
     renderFallback(container, '无法在线预览', '请下载后查看。');
   } else {
-    renderPreview({ ext, url, container, name, size });
+    const cleanup = renderPreview({ ext, url, container, name, size });
+    window.addEventListener('pagehide', cleanup, { once: true });
   }
 }

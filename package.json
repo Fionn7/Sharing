@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Sharing — a personal journal and file library, built on Cloudflare Workers and R2.",
   "scripts": {
-    "build": "node scripts/build.mjs",
+    "vendor": "node scripts/copy-vendor.mjs",
+    "build": "node scripts/copy-vendor.mjs && node scripts/build.mjs",
     "dev": "npm run build && wrangler dev",
     "deploy": "npm run build && wrangler deploy",
     "migrate": "node scripts/migrate-github-to-r2.mjs",
@@ -15,9 +16,16 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260101.0",
+    "@highlightjs/cdn-assets": "^11.13.0",
+    "docx-preview": "^0.4.1",
+    "esbuild": "^0.27.2",
     "gray-matter": "^4.0.3",
+    "jszip": "^3.10.2",
     "marked": "^12.0.2",
+    "pdfjs-dist": "^6.5.438",
+    "pptx-preview": "^1.0.7",
     "typescript": "^5.7.3",
-    "wrangler": "^4.177.0"
+    "wrangler": "^4.177.0",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   }
 }

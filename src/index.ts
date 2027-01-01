@@ -20,6 +20,9 @@ const VIDEO_EXTS = new Set(['mp4', 'webm', 'mov', 'm4v', 'ogv']);
 const AUDIO_EXTS = new Set(['mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac']);
 const ARCHIVE_EXTS = new Set(['zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz']);
 const OFFICE_EXTS = new Set(['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx']);
+// Legacy binary .doc/.ppt files cannot be rendered faithfully in the browser;
+// they stay downloadable but do not advertise an inline preview.
+const PREVIEWABLE_OFFICE_EXTS = new Set(['docx', 'xls', 'xlsx', 'pptx']);
 const TEXT_EXTS = new Set([
   'txt', 'md', 'markdown', 'csv', 'json', 'log', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx',
   'html', 'htm', 'css', 'scss', 'less', 'py', 'm', 'java', 'c', 'cpp', 'h', 'hpp', 'sh',
@@ -60,13 +63,13 @@ const SHARE_PAGE_CSP = [
   // 'unsafe-inline' is required for the bot-detection script Cloudflare injects
   // into HTML at the edge (its hash changes per request). All first-party
   // scripts remain external files and the app never builds inline handlers.
-  "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://esm.sh https://static.cloudflareinsights.com",
+  "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
-  "font-src 'self'",
-  "connect-src 'self' https://cdn.jsdelivr.net https://esm.sh https://cloudflareinsights.com https://static.cloudflareinsights.com",
+  "font-src 'self' data: blob:",
+  "connect-src 'self' https://cloudflareinsights.com https://static.cloudflareinsights.com",
   "media-src 'self' blob:",
-  "frame-src 'self' blob:",
+  "frame-src 'self'",
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",
@@ -130,7 +133,7 @@ function categoryOf(ext: string): { slug: string; label: string } {
 
 function isPreviewable(ext: string): boolean {
   return IMAGE_EXTS.has(ext) || ext === 'pdf' || VIDEO_EXTS.has(ext) || AUDIO_EXTS.has(ext)
-    || OFFICE_EXTS.has(ext) || TEXT_EXTS.has(ext);
+    || PREVIEWABLE_OFFICE_EXTS.has(ext) || TEXT_EXTS.has(ext);
 }
 
 function mimeFor(ext: string): string {
@@ -189,7 +192,7 @@ function htmlError(status: number, title: string, message: string): Response {
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f3f3">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#202020">
 <title>${escapeHtml(title)} · Sharing</title>
-<link rel="stylesheet" href="/assets/styles.css?v=3">
+<link rel="stylesheet" href="/assets/styles.css?v=5">
 </head>
 <body class="error-page">
 <main class="error-card">
@@ -713,7 +716,7 @@ async function serveObject(request: Request, env: Env, rawKey: string, inline: b
   if (inline) {
     headers.set('Content-Security-Policy', ext === 'svg'
       ? "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:"
-      : "frame-ancestors 'self'");
+      : "frame-ancestors 'none'");
   } else {
     headers.set('X-Frame-Options', 'DENY');
   }

@@ -34,11 +34,11 @@
 
 ### 本次实现踩到的两个实践点
 
-1. **Workers Static Assets 的 `not_found_handling = "404-page"` 会拦截浏览器导航**：默认 `run_worker_first = false` 时，`/s/...` 分享页与 iframe 里的 `/preview/...pdf` 因为带着 `Sec-Fetch-Mode: navigate`，会被当成“找不到静态文件”直接返回 404 页，而不是进入 Worker。解决：在 `wrangler.toml` 中显式设置
+1. **Workers Static Assets 的 `not_found_handling = "404-page"` 会拦截浏览器导航**：默认 `run_worker_first = false` 时，`/s/...` 分享页与（旧版 iframe 中的）`/preview/...pdf` 因为带着 `Sec-Fetch-Mode: navigate`，会被当成“找不到静态文件”直接返回 404 页，而不是进入 Worker。PDF 预览现已改为 fetch + PDF.js，但分享页与 `/preview/*` 的直接打开仍依赖 Worker 路由。解决：在 `wrangler.toml` 中显式设置
    ```toml
    run_worker_first = ["/api/*", "/download/*", "/preview/*", "/s/*"]
    ```
-   这类问题 Node 端 API 测试发现不了，必须用真实浏览器导航/iframe 测试。
+   这类问题 Node 端 API 测试发现不了，必须用真实浏览器导航与直接打开文件测试。
 2. **`@cloudflare/workers-types` 的 `R2ListOptions` 类型暂时没有 `include` 字段**，但运行时支持；本项目用局部 `as any` 并保持运行期显式 `include`，等待类型包更新后可移除断言。
 
 ### 免费额度提醒（个人站通常足够）
@@ -168,7 +168,48 @@ DSH 侧用配置型 bundle 插入 `@deepseek-ai/dsh-mcp-client`。最小只读�
 
 ---
 
-## 6. 来源索引
+## 6. 文件预览方案调研
+
+目标：把 PDF 从浏览器 iframe 换成可控的查看器，并让 Office 预览不再依赖 jsDelivr / esm.sh，在私有模式和签名分享页也能工作。
+
+### 方案对比
+
+| 方案 | 保真度 / 能力 | 代价 | 是否采用 |
+| --- | --- | --- | --- |
+| 浏览器原生 iframe / 新标签打开 PDF | 依赖浏览器内置查看器，行为因设备和浏览器而异；移动端体验不一致 | 无法统一工具栏、页码、缩放和错误兜底；旧版移动端只能显示链接 | 否（现在只作为 PDF 工具栏的“在新标签页打开”兜底） |
+| 纯前端解析：PDF.js + docx-preview + SheetJS + pptx-preview | 完全在浏览器运行，支持私有文件和带 token 的 URL；无需上传到第三方 | 复杂排版/字体与 Office 仍有差异；单文件建议 10 MB 级；依赖需自托管并跟进安全更新 | **采用** |
+| 服务端转换（LibreOffice / OnlyOffice / kkFileView / WPS） | 版式保真度高、格式覆盖广 | 需要额外服务或第三方，文件必须对转换服务可访问；与 Cloudflare Worker + 私有 R2 的架构冲突，成本和运维增加 | 否 |
+| Office Online / Google Docs Viewer | 不维护解析器 | 文件必须公开可访问，依赖外网，和私有模式、分享 token、安全边界不符 | 否 |
+
+### 选型结论
+
+- PDF 使用 **PDF.js 6.5.438**：自建连续滚动查看器，直接使用 PDF.js 的 `TextLayer` 做文字选择；自托管 cmaps、标准字体、wasm 与 ICC，照顾中文和扫描/图像型 PDF。用 `rendererSrc` 的渲染 worker，并把画布按设备像素比放大，避免高分屏半幅问题。
+- Word 使用 **docx-preview 0.4.1 + JSZip 3.10.2**；Excel 使用 **SheetJS CE 0.20.3**（官方 CDN 包，避开 npm 0.18.5 的已知高危告警）；PPT 使用 **pptx-preview 1.0.7**，由 esbuild 把它对 tslib / lodash / uuid / ECharts / JSZip 的依赖一起打包成单个本地 ESM 模块。
+- 代码高亮使用 **highlight.js 11.13.0** 的 common build（37 种语言，含 JS/TS/Python/C/C++/Java/SQL/JSON/YAML/Markdown/XML/CSS 等），主题色直接在站点 CSS 中定义，以适配浅色/深色。
+- 不引入封装型“万能预览”库（如 `@l1yp/file-viewer`、`omni-doc-viewer`、`react-anydoc-viewer`、`@allfile-preview/core`、`vue-office`），因为它们同样依赖上述底层库，且会带来额外 UI/框架耦合；本项目直接使用底层库，便于控制样式、错误兜底和按需加载。
+- 预览库全部按版本号放进 `public/assets/vendor/`，由 `scripts/copy-vendor.mjs` 生成/复制；`npm run build` 自动执行。首屏不加载这些文件，只有打开对应格式时才动态 import/插入 script。
+
+### 已知边界
+
+- 预览是浏览器端尽力还原；复杂公式、SmartArt、特殊字体、图表动画等可能和 Office 不完全一致。需要精确排版时以下载文件为准。
+- 旧版二进制 `.doc` / `.ppt` 不支持；`.xls` 可由 SheetJS 读取；`.docx` / `.xlsx` / `.pptx` 是主要路径。
+- 扫描 PDF 没有文字层，PDF.js 只渲染画面；有文本层的 PDF 可选字、复制。加密 PDF 会弹出密码框，错误密码会提示重试。
+- 大 PDF 的页面尺寸先全部测量，但画布/文字层只按视口附近懒渲染。292 页、20 MB 的样本书在本地 headless 环境打开约 0.9 s，跳页约 0.5 s；低配设备或超大扫描件仍可能较慢。
+- `npm audit` 关于 ECharts 5.6 和 uuid 10 的传递告警及处理见 [THIRD-PARTY.md](THIRD-PARTY.md)。
+
+### 预览相关来源
+
+- PDF.js：<https://github.com/mozilla/pdf.js>（Apache-2.0）
+- docx-preview：<https://github.com/VolodymyrBaydalka/docxjs>（Apache-2.0）
+- SheetJS：<https://sheetjs.com/>、<https://docs.sheetjs.com/docs/getting-started/installation/standalone/>（Apache-2.0）
+- pptx-preview：<https://www.npmjs.com/package/pptx-preview>（ISC）
+- highlight.js：<https://github.com/highlightjs/highlight.js>（BSD-3-Clause）
+- Awesome Document File Previewer：<https://github.com/ishandutta2007/Awesome-Document-File-Previewer>
+- 文件预览选型对比（纯前端 / kkFileView / WPS / BaseMetas）：<https://cloud.tencent.com.cn/developer/article/2700357>
+
+---
+
+## 7. 来源索引
 
 - Cloudflare R2 Workers API：<https://developers.cloudflare.com/r2/api/workers/workers-api-reference/>
 - R2 使用示例：<https://developers.cloudflare.com/r2/api/workers/workers-api-usage/>
@@ -196,3 +237,9 @@ DSH 侧用配置型 bundle 插入 `@deepseek-ai/dsh-mcp-client`。最小只读�
 - Fine-grained PAT 权限：<https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens>
 - Microsoft Fluent 2 设计体系：<https://fluent2.microsoft.design/>
 - Microsoft Edge：<https://www.microsoft.com/edge>
+- PDF.js：<https://github.com/mozilla/pdf.js>
+- docx-preview：<https://github.com/VolodymyrBaydalka/docxjs>
+- SheetJS：<https://sheetjs.com/>
+- pptx-preview：<https://www.npmjs.com/package/pptx-preview>
+- highlight.js：<https://github.com/highlightjs/highlight.js>
+- Awesome Document File Previewer：<https://github.com/ishandutta2007/Awesome-Document-File-Previewer>
