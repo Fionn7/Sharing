@@ -1,4 +1,4 @@
-import { renderPreview } from './preview.js';
+import { renderPreview } from './preview.js?v=3';
 
 const ICON_KINDS = new Set([
   'file', 'pdf', 'word', 'excel', 'ppt', 'image', 'video', 'audio', 'archive', 'code', 'text',
