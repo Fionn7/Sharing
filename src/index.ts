@@ -192,7 +192,7 @@ function htmlError(status: number, title: string, message: string): Response {
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f3f3">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#202020">
 <title>${escapeHtml(title)} · Sharing</title>
-<link rel="stylesheet" href="/assets/styles.css?v=5">
+<link rel="stylesheet" href="/assets/styles.css?v=6">
 </head>
 <body class="error-page">
 <main class="error-card">

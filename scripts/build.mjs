@@ -123,7 +123,7 @@ function noteCard(note) {
               <p>${escapeHtml(note.summary)}</p>
               <div class="note-card-bottom">
                 <span class="note-tags">${tags}</span>
-                <span class="note-card-arrow" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg#i-arrow-right"></use></svg></span>
+                <span class="note-card-arrow" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg?v=6#i-arrow-right"></use></svg></span>
               </div>
             </a>
           </article>`;

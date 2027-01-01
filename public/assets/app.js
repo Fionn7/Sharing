@@ -16,11 +16,27 @@ const state = {
   shareFile: null,
   previewFile: null,
   previewCleanup: null,
+  previewReturnFile: null,
+  quickFile: null,
+  quickCleanup: null,
+  viewMode: 'list',
+  recentKeys: [],
   maxUploadMB: 100,
 };
 
 let previewModulePromise = null;
 let previewRequestId = 0;
+let quickRequestId = 0;
+let hoverTimer = 0;
+let hoverCandidate = null;
+let hoverCard = null;
+let hoverSuppressedUntil = 0;
+
+const VIEW_STORAGE_KEY = 'sharing:file-view';
+const RECENT_STORAGE_KEY = 'sharing:recent-files';
+const RECENT_LIMIT = 12;
+const splitQuery = window.matchMedia('(min-width: 1080px)');
+const fineHoverQuery = window.matchMedia('(hover: hover) and (pointer: fine)');
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
@@ -51,7 +67,7 @@ function formatDate(iso) {
 
 function iconTag(kind, className = 'icon') {
   const safeKind = ICON_KINDS.has(kind) ? kind : 'file';
-  return `<svg class="${className}" aria-hidden="true"><use href="/assets/icons.svg#i-${safeKind}"></use></svg>`;
+  return `<svg class="${className}" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-${safeKind}"></use></svg>`;
 }
 
 function iconButton(action, file, label, icon, extra = '') {
@@ -63,7 +79,54 @@ function filePath(file, kind) {
 }
 
 function downloadAnchor(file, className = 'row-action') {
-  return `<a class="${className}" href="${escapeHtml(filePath(file, 'download'))}" aria-label="下载 ${escapeHtml(file.name)}" title="下载 ${escapeHtml(file.name)}">${iconTag('download', 'icon')}</a>`;
+  return `<a class="${className}" data-action="download" data-key="${escapeHtml(file.key)}" href="${escapeHtml(filePath(file, 'download'))}" aria-label="下载 ${escapeHtml(file.name)}" title="下载 ${escapeHtml(file.name)}">${iconTag('download', 'icon')}</a>`;
+}
+
+function readStorage(key) {
+  try { return window.localStorage.getItem(key); } catch { return null; }
+}
+
+function writeStorage(key, value) {
+  try { window.localStorage.setItem(key, value); } catch { /* storage may be unavailable */ }
+}
+
+function isSplitLayout() {
+  return splitQuery.matches;
+}
+
+function syncViewSwitch() {
+  $$('.view-toggle').forEach((button) => {
+    const active = button.dataset.view === state.viewMode;
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+}
+
+function initWorkspaceState() {
+  state.viewMode = readStorage(VIEW_STORAGE_KEY) === 'grid' ? 'grid' : 'list';
+  try {
+    const stored = JSON.parse(readStorage(RECENT_STORAGE_KEY) || '[]');
+    state.recentKeys = Array.isArray(stored) ? stored.filter((key) => typeof key === 'string').slice(0, RECENT_LIMIT) : [];
+  } catch {
+    state.recentKeys = [];
+  }
+  syncViewSwitch();
+}
+
+function rememberFile(file) {
+  if (!file || !file.key) return;
+  const next = [file.key, ...state.recentKeys.filter((key) => key !== file.key)].slice(0, RECENT_LIMIT);
+  if (next.length === state.recentKeys.length && next.every((key, index) => key === state.recentKeys[index])) return;
+  state.recentKeys = next;
+  writeStorage(RECENT_STORAGE_KEY, JSON.stringify(next));
+}
+
+function pruneRecentKeys() {
+  const existing = new Set(state.files.map((file) => file.key));
+  const next = state.recentKeys.filter((key) => existing.has(key));
+  if (next.length === state.recentKeys.length) return;
+  state.recentKeys = next;
+  writeStorage(RECENT_STORAGE_KEY, JSON.stringify(next));
 }
 
 class ApiError extends Error {
@@ -113,10 +176,10 @@ function setAdminState(admin) {
     toggle.setAttribute('aria-label', state.admin ? '已登录，前往上传区' : '管理员登录');
     toggle.title = state.admin ? '管理' : '管理员登录';
     const use = toggle.querySelector('use');
-    if (use) use.setAttribute('href', state.admin ? '/assets/icons.svg#i-unlock' : '/assets/icons.svg#i-lock');
+    if (use) use.setAttribute('href', state.admin ? '/assets/icons.svg?v=6#i-unlock' : '/assets/icons.svg?v=6#i-lock');
   }
   const hint = $('#libraryHint');
-  if (hint) hint.textContent = state.admin ? '已登录：可上传、分享或删除文件' : '点击文件名预览，右侧图标下载';
+  if (hint) hint.textContent = state.admin ? '已登录：可上传、分享或删除文件' : '点击文件预览，图标可下载';
 }
 
 function openLoginDialog() {
@@ -147,8 +210,6 @@ function skeletonMarkup() {
     <div class="skeleton-row" aria-hidden="true">
       <span class="skeleton is-round"></span>
       <span class="skeleton is-name"></span>
-      <span class="skeleton is-short"></span>
-      <span class="skeleton is-date"></span>
       <span class="skeleton is-actions"></span>
     </div>
   `).join('');
@@ -184,67 +245,166 @@ function updateCounts() {
   }
 }
 
+function announce(message) {
+  const status = $('#workspaceStatus');
+  if (!status) return;
+  status.textContent = '';
+  window.setTimeout(() => { status.textContent = message; }, 20);
+}
+
+function syncWorkspace(options = {}) {
+  const workspace = $('#fileWorkspace');
+  if (!workspace) return;
+  const loading = options.loading !== undefined ? options.loading : state.loading;
+  const count = options.count !== undefined ? options.count : state.filtered.length;
+  const previewing = Boolean(state.quickFile);
+  workspace.classList.toggle('is-previewing', previewing);
+  workspace.classList.toggle('is-empty', !previewing && !loading && count === 0);
+  const panel = $('#quickView');
+  if (panel) panel.hidden = !previewing;
+}
+
+function setSelectedFile(key) {
+  $$('#fileList .file-row, #fileList .file-card').forEach((el) => {
+    el.classList.toggle('is-selected', Boolean(key) && el.dataset.key === key);
+  });
+}
+
+function adminActionsFor(file) {
+  return state.admin
+    ? `${iconButton('share', file, `分享 ${file.name}`, 'share', 'is-share')}${iconButton('delete', file, `删除 ${file.name}`, 'trash', 'is-danger')}`
+    : '';
+}
+
+function fileCoverMarkup(file) {
+  const ext = String(file.ext || '').toUpperCase();
+  const badge = ext ? `<span class="file-cover-ext">${escapeHtml(ext)}</span>` : '';
+  if (file.kind === 'image') {
+    return `<img class="file-cover-img" src="${escapeHtml(filePath(file, 'preview'))}" alt="" loading="lazy" decoding="async">${badge}`;
+  }
+  return `<span class="file-cover-glyph">${iconTag(file.kind || 'file')}</span>${badge}`;
+}
+
+function fileRowMarkup(file) {
+  const previewable = Boolean(file.previewable);
+  const nameAction = previewable ? 'preview' : 'download';
+  const adminActions = adminActionsFor(file);
+  const previewAction = previewable ? iconButton('preview', file, `预览 ${file.name}`, 'eye') : '';
+  const selected = state.quickFile?.key === file.key ? ' is-selected' : '';
+  return `
+    <div class="file-row${selected}" role="listitem" data-key="${escapeHtml(file.key)}">
+      <span class="file-icon" data-kind="${escapeHtml(file.kind || 'file')}">${iconTag(file.kind || 'file')}</span>
+      <div class="file-main">
+        <button type="button" class="file-name" data-action="${nameAction}" data-key="${escapeHtml(file.key)}" title="${previewable ? '点击预览' : '点击下载'}">${escapeHtml(file.name)}</button>
+        <div class="file-sub">
+          <span class="file-category">${escapeHtml(file.categoryLabel || '其他')}</span>
+          <span class="file-meta">${formatBytes(file.size)} · ${formatDate(file.uploadedAt)}</span>
+        </div>
+      </div>
+      <div class="file-actions">
+        ${previewAction}
+        ${downloadAnchor(file)}
+        ${adminActions}
+      </div>
+    </div>
+  `;
+}
+
+function fileCardMarkup(file) {
+  const previewable = Boolean(file.previewable);
+  const nameAction = previewable ? 'preview' : 'download';
+  const adminActions = adminActionsFor(file);
+  const selected = state.quickFile?.key === file.key ? ' is-selected' : '';
+  return `
+    <article class="file-card${selected}" role="listitem" data-key="${escapeHtml(file.key)}">
+      <button type="button" class="file-card-main" data-action="${nameAction}" data-key="${escapeHtml(file.key)}" title="${previewable ? '点击预览' : '点击下载'}">
+        <span class="sr-only">${previewable ? '预览 ' : '下载 '}</span>
+        <span class="file-card-cover file-cover" data-kind="${escapeHtml(file.kind || 'file')}" aria-hidden="true">${fileCoverMarkup(file)}</span>
+        <span class="file-card-text">
+          <span class="file-card-name">${escapeHtml(file.name)}</span>
+          <span class="file-card-meta">${escapeHtml(file.categoryLabel || '其他')} · ${formatBytes(file.size)} · ${formatDate(file.uploadedAt)}</span>
+        </span>
+      </button>
+      <div class="file-card-actions">
+        ${downloadAnchor(file)}
+        ${adminActions}
+      </div>
+    </article>
+  `;
+}
+
 function renderSkeleton() {
   const list = $('#fileList');
   if (!list) return;
+  cancelHover();
   state.loading = true;
   list.setAttribute('aria-busy', 'true');
+  list.classList.remove('is-grid');
   list.innerHTML = skeletonMarkup();
   hideEmptyState();
   updateCounts();
+  syncWorkspace({ loading: true, count: 0 });
 }
 
 function renderFileList(files) {
   const list = $('#fileList');
   if (!list) return;
+  cancelHover();
+  hoverSuppressedUntil = performance.now() + 400;
   state.loading = false;
   list.setAttribute('aria-busy', 'false');
   updateCounts();
+  list.classList.toggle('is-grid', state.viewMode === 'grid');
+  syncViewSwitch();
 
   if (files.length === 0) {
     list.innerHTML = '';
+    list.classList.remove('is-grid');
+    setSelectedFile(null);
     if (state.files.length === 0) {
       showEmptyState('暂无文件', '还没有上传文件。');
+    } else if (state.category === 'recent') {
+      showEmptyState('暂无最近记录', '打开或下载过的文件会出现在这里。');
     } else {
       showEmptyState('没有找到匹配的文件', '换个关键词，或切换类别试试。');
     }
+    syncWorkspace({ loading: false, count: 0 });
     return;
   }
 
   hideEmptyState();
-  list.innerHTML = files.map((file) => {
-    const previewable = Boolean(file.previewable);
-    const nameAction = previewable ? 'preview' : 'download';
-    const adminActions = state.admin
-      ? `${iconButton('share', file, `分享 ${file.name}`, 'share', 'is-share')}${iconButton('delete', file, `删除 ${file.name}`, 'trash', 'is-danger')}`
-      : '';
-    const previewAction = previewable ? iconButton('preview', file, `预览 ${file.name}`, 'eye') : '';
-    return `
-      <div class="file-row" role="listitem" data-key="${escapeHtml(file.key)}">
-        <span class="file-icon" data-kind="${escapeHtml(file.kind)}">${iconTag(file.kind)}</span>
-        <div class="file-main">
-          <button type="button" class="file-name" data-action="${nameAction}" data-key="${escapeHtml(file.key)}" title="${previewable ? '点击预览' : '点击下载'}">${escapeHtml(file.name)}</button>
-          <div class="file-sub">
-            <span class="file-category">${escapeHtml(file.categoryLabel || '其他')}</span>
-            <span class="file-mobile-meta">${formatBytes(file.size)} · ${formatDate(file.uploadedAt)}</span>
-          </div>
-        </div>
-        <span class="file-size">${formatBytes(file.size)}</span>
-        <time class="file-date" datetime="${escapeHtml(file.uploadedAt)}">${formatDate(file.uploadedAt)}</time>
-        <div class="file-actions">
-          ${previewAction}
-          ${downloadAnchor(file)}
-          ${adminActions}
-        </div>
-      </div>
-    `;
-  }).join('');
+  list.innerHTML = files
+    .map((file) => (state.viewMode === 'grid' ? fileCardMarkup(file) : fileRowMarkup(file)))
+    .join('');
+  setSelectedFile(state.quickFile?.key || null);
+  syncWorkspace({ loading: false, count: files.length });
+}
+
+function setViewMode(mode) {
+  const next = mode === 'grid' ? 'grid' : 'list';
+  if (state.viewMode === next) return;
+  const pane = $('#filePane');
+  const scroll = pane ? pane.scrollTop : 0;
+  state.viewMode = next;
+  writeStorage(VIEW_STORAGE_KEY, next);
+  syncViewSwitch();
+  cancelHover();
+  if (!state.loading) {
+    renderFileList(state.filtered);
+    if (pane) pane.scrollTop = scroll;
+  }
+  announce(next === 'grid' ? '已切换到网格视图' : '已切换到列表视图');
 }
 
 function applyFilters() {
   const query = state.query.trim().toLowerCase();
+  const recent = new Set(state.recentKeys);
   state.filtered = state.files.filter((file) => {
-    if (state.category !== 'all' && file.category !== state.category) return false;
+    if (state.category === 'recent') {
+      if (!recent.has(file.key)) return false;
+    } else if (state.category !== 'all' && file.category !== state.category) {
+      return false;
+    }
     if (!query) return true;
     const haystack = [
       file.name, file.categoryLabel, file.kind, file.ext,
@@ -252,12 +412,80 @@ function applyFilters() {
     ].join(' ').toLowerCase();
     return haystack.includes(query);
   });
+  if (state.category === 'recent') {
+    const order = new Map(state.recentKeys.map((key, index) => [key, index]));
+    state.filtered.sort((a, b) => (order.get(a.key) ?? RECENT_LIMIT) - (order.get(b.key) ?? RECENT_LIMIT));
+  }
   $$('.filter').forEach((button) => {
     const active = button.dataset.category === state.category;
     button.classList.toggle('is-active', active);
     button.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
   renderFileList(state.filtered);
+  const pane = $('#filePane');
+  if (pane) pane.scrollTop = 0;
+}
+
+function ensureHovercard() {
+  if (hoverCard) return hoverCard;
+  hoverCard = document.createElement('div');
+  hoverCard.className = 'file-hovercard';
+  hoverCard.id = 'fileHovercard';
+  hoverCard.setAttribute('role', 'tooltip');
+  hoverCard.setAttribute('aria-hidden', 'true');
+  hoverCard.hidden = true;
+  hoverCard.innerHTML = `
+    <div class="hovercard-cover file-cover" id="hovercardCover"></div>
+    <div class="hovercard-body">
+      <strong class="hovercard-name" id="hovercardName"></strong>
+      <p class="hovercard-meta" id="hovercardMeta"></p>
+      <p class="hovercard-action" id="hovercardAction"></p>
+    </div>
+  `;
+  document.body.appendChild(hoverCard);
+  return hoverCard;
+}
+
+function cancelHover() {
+  window.clearTimeout(hoverTimer);
+  hoverTimer = 0;
+  hoverCandidate = null;
+  if (hoverCard) hoverCard.hidden = true;
+}
+
+function scheduleHover(item, file, delay = 260) {
+  window.clearTimeout(hoverTimer);
+  hoverCandidate = item;
+  hoverTimer = window.setTimeout(() => {
+    hoverTimer = 0;
+    if (hoverCandidate !== item || !item.isConnected) return;
+    showHovercard(item, file);
+  }, delay);
+}
+
+function showHovercard(item, file) {
+  if (document.querySelector('dialog[open]')) return;
+  const card = ensureHovercard();
+  const cover = card.querySelector('#hovercardCover');
+  cover.dataset.kind = file.kind || 'file';
+  cover.innerHTML = fileCoverMarkup(file);
+  card.querySelector('#hovercardName').textContent = file.name;
+  card.querySelector('#hovercardMeta').textContent = `${file.categoryLabel || '文件'} · ${formatBytes(file.size)} · ${formatDate(file.uploadedAt)}`;
+  const action = file.previewable
+    ? (state.quickFile?.key === file.key ? '正在右侧预览' : (isSplitLayout() ? '点击在右侧预览' : '点击预览'))
+    : '点击下载';
+  card.querySelector('#hovercardAction').textContent = action;
+  card.hidden = false;
+
+  const rect = item.getBoundingClientRect();
+  const cardRect = card.getBoundingClientRect();
+  const margin = 12;
+  let left = rect.left;
+  let top = rect.bottom + 8;
+  if (left + cardRect.width > window.innerWidth - margin) left = window.innerWidth - cardRect.width - margin;
+  if (top + cardRect.height > window.innerHeight - margin) top = rect.top - cardRect.height - 8;
+  card.style.left = `${Math.round(Math.max(margin, left))}px`;
+  card.style.top = `${Math.round(Math.max(margin, top))}px`;
 }
 
 async function loadFiles() {
@@ -265,23 +493,38 @@ async function loadFiles() {
   try {
     const payload = await apiJson('/api/files');
     state.files = Array.isArray(payload.files) ? payload.files : [];
+    pruneRecentKeys();
+    if (state.quickFile && !state.files.some((file) => file.key === state.quickFile.key)) {
+      closeQuickPreview({ restoreFocus: false });
+    }
+    if (state.previewFile && !state.files.some((file) => file.key === state.previewFile.key)) {
+      state.previewReturnFile = null;
+      closePreviewDialog();
+    }
     applyFilters();
   } catch (error) {
     state.loading = false;
     state.files = [];
     state.filtered = [];
+    if (state.quickFile) closeQuickPreview({ restoreFocus: false });
+    if (state.previewFile) {
+      state.previewReturnFile = null;
+      closePreviewDialog();
+    }
     const list = $('#fileList');
     if (list) {
       list.innerHTML = '';
       list.setAttribute('aria-busy', 'false');
+      list.classList.remove('is-grid');
     }
     updateCounts();
     if (error instanceof ApiError && error.status === 401) {
       showEmptyState('文件暂未对访客开放', '如果你是这个站点的管理员，请点击右上角的锁登录。');
-      return;
+    } else {
+      showEmptyState('文件暂时加载失败', '可能是网络或存储配置的问题，稍后刷新再试。');
+      toast(error.message || '读取文件列表失败', 'error');
     }
-    showEmptyState('文件暂时加载失败', '可能是网络或存储配置的问题，稍后刷新再试。');
-    toast(error.message || '读取文件列表失败', 'error');
+    syncWorkspace({ loading: false, count: 0 });
   }
 }
 
@@ -308,7 +551,7 @@ function updateFullscreenUi(dialog) {
   button.setAttribute('aria-label', fullscreen ? '退出全屏' : '全屏预览');
   button.title = fullscreen ? '退出全屏' : '全屏';
   const use = button.querySelector('use');
-  if (use) use.setAttribute('href', fullscreen ? '/assets/icons.svg#i-collapse' : '/assets/icons.svg#i-expand');
+  if (use) use.setAttribute('href', fullscreen ? '/assets/icons.svg?v=6#i-collapse' : '/assets/icons.svg?v=6#i-expand');
 }
 
 function previewLoadingMarkup() {
@@ -321,7 +564,7 @@ function previewLoadErrorMarkup(file) {
 
 function loadPreviewModule() {
   if (!previewModulePromise) {
-    previewModulePromise = import('./preview.js?v=5').catch((error) => {
+    previewModulePromise = import('./preview.js?v=6').catch((error) => {
       previewModulePromise = null;
       throw error;
     });
@@ -329,11 +572,15 @@ function loadPreviewModule() {
   return previewModulePromise;
 }
 
-function openPreview(file) {
-  if (!file || !file.previewable) {
+function openPreview(file, options = {}) {
+  if (!file) return;
+  if (!file.previewable) {
     triggerDownload(file);
     return;
   }
+  rememberFile(file);
+  cancelHover();
+  state.previewReturnFile = options.returnToQuick ? file : null;
   const dialog = $('#previewDialog');
   const body = $('#previewBody');
   if (!dialog || !body) return;
@@ -381,8 +628,114 @@ function closePreviewDialog() {
   closeDialog(dialog);
 }
 
+function openFilePreview(file) {
+  if (!file) return;
+  if (!file.previewable) {
+    triggerDownload(file);
+    return;
+  }
+  if (isSplitLayout()) openQuickPreview(file);
+  else openPreview(file);
+}
+
+function openQuickPreview(file, options = {}) {
+  if (!file) return;
+  if (!file.previewable) {
+    triggerDownload(file);
+    return;
+  }
+  if (!isSplitLayout()) {
+    openPreview(file);
+    return;
+  }
+  const workspace = $('#fileWorkspace');
+  const body = $('#quickViewBody');
+  if (!workspace || !body) {
+    openPreview(file);
+    return;
+  }
+
+  cancelHover();
+  hoverSuppressedUntil = performance.now() + 400;
+  const requestId = ++quickRequestId;
+  state.quickCleanup?.();
+  state.quickCleanup = null;
+  state.quickFile = file;
+  state.previewReturnFile = null;
+  rememberFile(file);
+
+  $('#quickTitle').textContent = file.name;
+  $('#quickMeta').textContent = describeFile(file);
+  const icon = $('#quickIcon');
+  if (icon) {
+    icon.innerHTML = iconTag(file.kind);
+    icon.dataset.kind = file.kind || 'file';
+  }
+  const download = $('#quickDownload');
+  if (download) {
+    download.href = filePath(file, 'download');
+    download.setAttribute('download', file.name);
+  }
+
+  body.innerHTML = previewLoadingMarkup();
+  syncWorkspace({ loading: false, count: state.filtered.length });
+  setSelectedFile(file.key);
+  announce(`已打开 ${file.name} 的快速预览`);
+
+  void loadPreviewModule().then(({ renderPreview }) => {
+    if (requestId !== quickRequestId || !state.quickFile || state.quickFile.key !== file.key || !isSplitLayout()) return;
+    state.quickCleanup = renderPreview({
+      ext: file.ext,
+      url: filePath(file, 'preview'),
+      container: body,
+      name: file.name,
+      size: file.size,
+    });
+  }).catch(() => {
+    if (requestId !== quickRequestId || !state.quickFile || state.quickFile.key !== file.key) return;
+    body.innerHTML = previewLoadErrorMarkup(file);
+  });
+
+  if (options.focus) {
+    window.setTimeout(() => $('#quickCloseBtn')?.focus(), 20);
+  }
+}
+
+function closeQuickPreview(options = {}) {
+  const file = state.quickFile;
+  hoverSuppressedUntil = performance.now() + 400;
+  quickRequestId += 1;
+  state.quickCleanup?.();
+  state.quickCleanup = null;
+  state.quickFile = null;
+  state.previewReturnFile = null;
+  const body = $('#quickViewBody');
+  if (body) {
+    body.dataset.renderToken = 'closed';
+    body.replaceChildren();
+  }
+  cancelHover();
+  setSelectedFile(null);
+  syncWorkspace({ loading: false, count: state.filtered.length });
+  if (!file) return;
+  announce('已关闭快速预览');
+  if (options.restoreFocus !== false) {
+    const target = $$('#fileList .file-name, #fileList .file-card-main').find((element) => element.dataset.key === file.key);
+    target?.focus();
+  }
+}
+
+function openQuickFullscreen() {
+  const file = state.quickFile;
+  if (!file) return;
+  closeQuickPreview({ restoreFocus: false });
+  openPreview(file, { returnToQuick: true });
+}
+
 function triggerDownload(file) {
   if (!file) return;
+  rememberFile(file);
+  cancelHover();
   const anchor = document.createElement('a');
   anchor.href = filePath(file, 'download');
   anchor.download = file.name;
@@ -726,6 +1079,8 @@ function bindEvents() {
   });
 
   $('#previewDialog')?.addEventListener('close', () => {
+    const returnFile = state.previewReturnFile;
+    state.previewReturnFile = null;
     const body = $('#previewBody');
     previewRequestId += 1;
     if (body) {
@@ -738,6 +1093,9 @@ function bindEvents() {
     const dialog = $('#previewDialog');
     dialog?.classList.remove('is-fullscreen');
     updateFullscreenUi(dialog);
+    if (returnFile && isSplitLayout() && state.files.some((file) => file.key === returnFile.key)) {
+      window.setTimeout(() => openQuickPreview(returnFile, { focus: false }), 0);
+    }
   });
 
   $('#previewCloseBtn')?.addEventListener('click', closePreviewDialog);
@@ -747,6 +1105,17 @@ function bindEvents() {
     if (!dialog) return;
     dialog.classList.toggle('is-fullscreen');
     updateFullscreenUi(dialog);
+  });
+  $('#quickCloseBtn')?.addEventListener('click', () => closeQuickPreview());
+  $('#quickFullscreenBtn')?.addEventListener('click', openQuickFullscreen);
+  $('#quickDownload')?.addEventListener('click', () => {
+    if (state.quickFile) rememberFile(state.quickFile);
+  });
+
+  $('#viewSwitch')?.addEventListener('click', (event) => {
+    const button = event.target.closest('.view-toggle');
+    if (!button) return;
+    setViewMode(button.dataset.view || 'list');
   });
 
   $('#categoryFilters')?.addEventListener('click', (event) => {
@@ -761,18 +1130,83 @@ function bindEvents() {
     applyFilters();
   });
 
-  $('#fileList')?.addEventListener('click', (event) => {
+  const fileList = $('#fileList');
+  fileList?.addEventListener('click', (event) => {
     const trigger = event.target.closest('[data-action]');
     if (!trigger) return;
-    if (trigger.tagName === 'A') return;
     const key = trigger.dataset.key;
     const file = state.files.find((entry) => entry.key === key);
     if (!file) return;
     const action = trigger.dataset.action;
-    if (action === 'preview') openPreview(file);
+    if (trigger.tagName === 'A') {
+      if (action === 'download') rememberFile(file);
+      return;
+    }
+    if (action === 'preview') openFilePreview(file);
     else if (action === 'download') triggerDownload(file);
     else if (action === 'share') openShareDialog(file);
     else if (action === 'delete') deleteFile(file);
+  });
+  fileList?.addEventListener('pointerover', (event) => {
+    if (event.pointerType === 'touch' || !fineHoverQuery.matches) return;
+    if (performance.now() < hoverSuppressedUntil) return;
+    const item = event.target.closest('.file-row, .file-card');
+    if (!item || !fileList.contains(item) || item === hoverCandidate) return;
+    const file = state.files.find((entry) => entry.key === item.dataset.key);
+    if (!file) return;
+    cancelHover();
+    scheduleHover(item, file);
+  });
+  fileList?.addEventListener('pointerout', (event) => {
+    const item = event.target.closest('.file-row, .file-card');
+    if (!item) return;
+    if (event.relatedTarget && item.contains(event.relatedTarget)) return;
+    if (item === hoverCandidate) cancelHover();
+  });
+  fileList?.addEventListener('focusin', (event) => {
+    if (!fineHoverQuery.matches) return;
+    if (performance.now() < hoverSuppressedUntil) return;
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    const item = target?.closest('.file-row, .file-card');
+    if (!target || !item) return;
+    let visible = false;
+    try { visible = target.matches(':focus-visible'); } catch { visible = false; }
+    if (!visible) return;
+    const file = state.files.find((entry) => entry.key === item.dataset.key);
+    if (!file) return;
+    cancelHover();
+    scheduleHover(item, file, 80);
+  });
+  fileList?.addEventListener('focusout', (event) => {
+    const item = event.target instanceof HTMLElement ? event.target.closest('.file-row, .file-card') : null;
+    if (!item) return;
+    if (event.relatedTarget && item.contains(event.relatedTarget)) return;
+    if (item === hoverCandidate) cancelHover();
+  });
+  $('#filePane')?.addEventListener('scroll', cancelHover, { passive: true });
+  window.addEventListener('scroll', cancelHover, { passive: true });
+  window.addEventListener('resize', cancelHover);
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+    const target = event.target;
+    if (target instanceof HTMLElement && target.matches('input, textarea, select, [contenteditable="true"]')) return;
+    if (hoverCard && !hoverCard.hidden) {
+      cancelHover();
+      event.preventDefault();
+      return;
+    }
+    if (state.quickFile) {
+      event.preventDefault();
+      closeQuickPreview();
+    }
+  });
+  splitQuery.addEventListener('change', () => {
+    cancelHover();
+    if (!splitQuery.matches && state.quickFile) {
+      const file = state.quickFile;
+      closeQuickPreview({ restoreFocus: false });
+      openPreview(file);
+    }
   });
 
   $('#generateShareBtn')?.addEventListener('click', generateShareLink);
@@ -812,6 +1246,7 @@ function bindEvents() {
 }
 
 async function init() {
+  initWorkspaceState();
   bindEvents();
   await refreshSession();
   await loadFiles();

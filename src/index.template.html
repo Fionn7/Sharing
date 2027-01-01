@@ -15,16 +15,16 @@
   <meta property="og:title" content="Sharing · 笔记与文件">
   <meta property="og:description" content="笔记、课件、文档和其他文件。可以在线预览，也可以下载。">
   <meta property="og:url" content="{{SITE_URL}}/">
-  <meta property="og:image" content="{{SITE_URL}}/assets/og.jpg?v=5">
+  <meta property="og:image" content="{{SITE_URL}}/assets/og.jpg?v=6">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Sharing · 笔记与文件">
   <meta name="twitter:description" content="笔记与文件。">
-  <meta name="twitter:image" content="{{SITE_URL}}/assets/og.jpg?v=5">
-  <link rel="icon" href="/assets/favicon.svg?v=5" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=5">
+  <meta name="twitter:image" content="{{SITE_URL}}/assets/og.jpg?v=6">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
   <link rel="alternate" type="application/rss+xml" title="Sharing 手记" href="/feed.xml">
   <link rel="preload" href="/assets/hero-960.webp" as="image" type="image/webp">
-  <link rel="stylesheet" href="/assets/styles.css?v=5">
+  <link rel="stylesheet" href="/assets/styles.css?v=6">
 </head>
 <body class="home-page" data-max-upload-mb="{{MAX_UPLOAD_MB}}">
   <a class="skip-link" href="#main">跳到正文</a>
@@ -38,7 +38,7 @@
         <a href="#about">关于</a>
       </nav>
       <button class="icon-button header-admin" id="adminToggle" type="button" aria-label="管理员登录" title="管理员登录" aria-haspopup="dialog">
-        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-lock"></use></svg>
+        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-lock"></use></svg>
       </button>
     </div>
   </header>
@@ -95,41 +95,86 @@
         <div class="library">
           <div class="library-toolbar">
             <label class="search-field" for="searchInput">
-              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-search"></use></svg>
+              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-search"></use></svg>
               <input id="searchInput" type="search" placeholder="搜索文件名或类型…" autocomplete="off" enterkeyhint="search">
             </label>
-            <div class="filter-row" id="categoryFilters" role="group" aria-label="按类型筛选">
-              <button type="button" class="filter is-active" data-category="all" aria-pressed="true">全部</button>
-              <button type="button" class="filter" data-category="docs" aria-pressed="false">文档</button>
-              <button type="button" class="filter" data-category="images" aria-pressed="false">图像</button>
-              <button type="button" class="filter" data-category="media" aria-pressed="false">影音</button>
-              <button type="button" class="filter" data-category="archives" aria-pressed="false">压缩包</button>
-              <button type="button" class="filter" data-category="code" aria-pressed="false">代码</button>
-              <button type="button" class="filter" data-category="others" aria-pressed="false">其他</button>
+            <div class="toolbar-actions">
+              <div class="filter-row" id="categoryFilters" role="group" aria-label="筛选文件">
+                <button type="button" class="filter is-active" data-category="all" aria-pressed="true">全部</button>
+                <button type="button" class="filter" data-category="recent" aria-pressed="false" title="最近打开或下载的文件">最近</button>
+                <button type="button" class="filter" data-category="docs" aria-pressed="false">文档</button>
+                <button type="button" class="filter" data-category="images" aria-pressed="false">图像</button>
+                <button type="button" class="filter" data-category="media" aria-pressed="false">影音</button>
+                <button type="button" class="filter" data-category="archives" aria-pressed="false">压缩包</button>
+                <button type="button" class="filter" data-category="code" aria-pressed="false">代码</button>
+                <button type="button" class="filter" data-category="others" aria-pressed="false">其他</button>
+              </div>
+              <div class="view-switch" id="viewSwitch" role="group" aria-label="显示方式">
+                <button type="button" class="view-toggle is-active" data-view="list" aria-pressed="true" aria-label="列表视图" title="列表视图">
+                  <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-list"></use></svg>
+                </button>
+                <button type="button" class="view-toggle" data-view="grid" aria-pressed="false" aria-label="网格视图" title="网格视图">
+                  <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-grid"></use></svg>
+                </button>
+              </div>
             </div>
           </div>
 
           <div class="library-status">
             <span id="fileCount">正在加载…</span>
-            <span class="status-hint" id="libraryHint">点击文件名预览，右侧图标下载</span>
+            <span class="status-hint" id="libraryHint">点击文件预览，图标可下载</span>
           </div>
 
-          <div id="fileList" class="file-list" role="list" aria-live="polite" aria-busy="true"></div>
-          <div id="emptyState" class="empty-state" hidden>
-            <svg class="icon icon-xl" aria-hidden="true"><use href="/assets/icons.svg#i-file"></use></svg>
-            <p class="empty-title">暂无文件</p>
-            <p class="empty-text" id="emptyText">还没有上传文件。</p>
+          <div class="file-workspace" id="fileWorkspace">
+            <div class="file-pane" id="filePane">
+              <div id="fileList" class="file-list" role="list" aria-live="polite" aria-busy="true"></div>
+              <div id="emptyState" class="empty-state" hidden>
+                <svg class="icon icon-xl" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-file"></use></svg>
+                <p class="empty-title">暂无文件</p>
+                <p class="empty-text" id="emptyText">还没有上传文件。</p>
+              </div>
+            </div>
+
+            <aside class="quick-view" id="quickView" aria-labelledby="quickTitle" hidden>
+              <div class="quick-view-shell">
+                <header class="quick-view-head">
+                  <div class="quick-view-heading">
+                    <span class="file-icon file-icon--large" id="quickIcon" data-kind="file"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-file"></use></svg></span>
+                    <div class="quick-view-titles">
+                      <h3 id="quickTitle">快速预览</h3>
+                      <p id="quickMeta">—</p>
+                    </div>
+                  </div>
+                  <div class="preview-tools">
+                    <button type="button" class="icon-button" id="quickFullscreenBtn" aria-label="全屏预览" title="全屏">
+                      <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-expand"></use></svg>
+                    </button>
+                    <button type="button" class="icon-button" id="quickCloseBtn" aria-label="关闭快速预览" title="关闭">
+                      <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-x"></use></svg>
+                    </button>
+                  </div>
+                </header>
+                <div class="quick-view-body" id="quickViewBody"></div>
+                <footer class="quick-view-foot">
+                  <span class="quick-view-note" aria-hidden="true">按 Esc 关闭</span>
+                  <a class="btn btn-accent btn-small" id="quickDownload" href="#" download>
+                    <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-download"></use></svg> 下载文件
+                  </a>
+                </footer>
+              </div>
+            </aside>
+            <div class="sr-only" id="workspaceStatus" role="status" aria-live="polite"></div>
           </div>
         </div>
 
         <div class="admin-panel" id="adminPanel" hidden>
           <div class="admin-bar">
-            <span class="admin-badge"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-unlock"></use></svg> 已登录</span>
+            <span class="admin-badge"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-unlock"></use></svg> 已登录</span>
             <p>添加、分享或删除文件；访客可以直接预览和下载。</p>
             <button type="button" class="btn btn-quiet btn-small" id="logoutBtn">退出登录</button>
           </div>
           <div class="upload-area" id="uploadArea" role="button" tabindex="0" aria-label="选择或拖拽文件上传">
-            <svg class="icon icon-lg" aria-hidden="true"><use href="/assets/icons.svg#i-upload"></use></svg>
+            <svg class="icon icon-lg" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-upload"></use></svg>
             <div>
               <strong>把文件拖到这里</strong>
               <span>或点击选择 · 可一次选多个 · 单个最大 {{MAX_UPLOAD_MB}} MB</span>
@@ -163,11 +208,11 @@
             </div>
             <div>
               <dt>怎么找到我</dt>
-              <dd><a class="inline-link" href="https://github.com/Fionn7" target="_blank" rel="noopener noreferrer">GitHub <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-arrow-up-right"></use></svg></a></dd>
+              <dd><a class="inline-link" href="https://github.com/Fionn7" target="_blank" rel="noopener noreferrer">GitHub <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-arrow-up-right"></use></svg></a></dd>
             </div>
             <div>
               <dt>订阅</dt>
-              <dd><a class="inline-link" href="/feed.xml">RSS <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-rss"></use></svg></a></dd>
+              <dd><a class="inline-link" href="/feed.xml">RSS <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-rss"></use></svg></a></dd>
             </div>
             <div>
               <dt>关于文件</dt>
@@ -198,7 +243,7 @@
   <dialog id="loginDialog" class="modal modal--login" aria-labelledby="loginTitle">
     <form id="loginForm" class="modal-card" novalidate>
       <button type="button" class="modal-close" data-close-dialog aria-label="关闭登录窗口">
-        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-x"></use></svg>
+        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-x"></use></svg>
       </button>
       <h2 id="loginTitle">管理员登录</h2>
       <p class="modal-lead">登录后可以上传、删除和分享文件。浏览和下载不需要登录。</p>
@@ -212,7 +257,7 @@
   <dialog id="shareDialog" class="modal modal--share" aria-labelledby="shareTitle">
     <div class="modal-card">
       <button type="button" class="modal-close" data-close-dialog aria-label="关闭分享窗口">
-        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-x"></use></svg>
+        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-x"></use></svg>
       </button>
       <h2 id="shareTitle">分享文件</h2>
       <p class="modal-lead" id="shareFileName">—</p>
@@ -231,7 +276,7 @@
         <div class="input-row">
           <input class="text-input" id="shareUrlInput" type="text" readonly>
           <button type="button" class="btn btn-ink btn-small" id="copyShareBtn">
-            <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-copy"></use></svg> 复制
+            <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-copy"></use></svg> 复制
           </button>
         </div>
         <p class="form-note" id="shareExpireInfo"></p>
@@ -243,7 +288,7 @@
     <div class="preview-shell" id="previewShell">
       <header class="preview-head">
         <div class="preview-heading">
-          <span class="file-icon" id="previewIcon"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-file"></use></svg></span>
+          <span class="file-icon" id="previewIcon"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-file"></use></svg></span>
           <div class="preview-titles">
             <h2 id="previewTitle">文件预览</h2>
             <p id="previewMeta">—</p>
@@ -251,17 +296,17 @@
         </div>
         <div class="preview-tools">
           <button type="button" class="icon-button" id="previewFullscreenBtn" aria-label="全屏预览" title="全屏">
-            <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-expand"></use></svg>
+            <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-expand"></use></svg>
           </button>
           <button type="button" class="icon-button" id="previewCloseBtn" aria-label="关闭预览" title="关闭">
-            <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-x"></use></svg>
+            <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-x"></use></svg>
           </button>
         </div>
       </header>
       <div class="preview-body" id="previewBody"></div>
       <footer class="preview-foot">
         <a class="btn btn-accent" id="previewDownload" href="#" download>
-          <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-download"></use></svg> 下载文件
+          <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-download"></use></svg> 下载文件
         </a>
         <button class="btn btn-quiet" type="button" id="previewCloseFoot">关闭</button>
       </footer>
@@ -269,6 +314,6 @@
   </dialog>
 
   <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="false"></div>
-  <script type="module" src="/assets/app.js?v=5"></script>
+  <script type="module" src="/assets/app.js?v=6"></script>
 </body>
 </html>

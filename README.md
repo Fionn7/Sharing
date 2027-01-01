@@ -5,7 +5,7 @@
 `Sharing` 是一个**个人博客 + 文件库**：手记是静态生成的，文件通过 Cloudflare R2 存储，并由同一个 Worker 提供上传、下载、在线预览、限时分享和后台管理。
 
 - 线上地址：<https://fionn7sharing.site>
-- 界面：Windows 11 / Edge 原生 Fluent 风格，系统 Segoe UI 字体、浅色/深色自动适配、克制的蓝色强调
+- 界面：Windows 11 / Edge 原生 Fluent 风格，系统 Segoe UI 字体、浅色/深色自动适配、克制的蓝色强调；文件区支持桌面右侧速览、列表/网格与最近使用
 - 运行方式：Cloudflare Workers + Workers Static Assets + R2
 - 运行时不再依赖 GitHub Releases / Contents 存文件
 
@@ -22,8 +22,9 @@
 | 文件存储 | GitHub Releases / Contents | Cloudflare R2（私有桶 + Worker 代理） |
 | 页面 | 深色玻璃拟态，单页文件工具 | Windows 11 / Edge 原生 Fluent 风格的个人博客，手记独立成页 |
 | 文件预览 | PDF 用 iframe；Office 库从 jsDelivr / esm.sh 加载；Excel 工作表纵向堆叠 | PDF.js 自托管查看器；Office 库全部本地化；Excel 工作表标签、代码高亮、图片缩放、PDF 密码提示 |
+| 文件工作区 | 单一列表，点文件只能开全屏弹窗 | 桌面右侧速览（列表保留在旁）、列表/网格切换、最近使用筛选、悬停元数据卡；窄屏与移动端仍用全屏预览 |
 | 字体与图标 | Tailwind CDN、Font Awesome CDN、运行时生成 CSS | 自托管 CSS + 系统 Segoe UI 字体 + 内联 SVG 图标（无 webfont） |
-| 首页体积 | 约 960 KB、首屏加载 Excel/Word/PPT 解析库 | 首屏约 165 KiB（生产；本地约 143 KiB，无 webfont），预览库仅在打开对应文件时加载 |
+| 首页体积 | 约 960 KB、首屏加载 Excel/Word/PPT 解析库 | 首屏约 173 KiB（生产；本地约 151 KiB，无 webfont），预览库仅在打开对应文件时加载 |
 | 文案 | 偏抒情的模板化文案与示例手记 | 平实、具体的第一人称说明；界面统一使用“手记 / 文件” |
 | 后台 | 无鉴权，任何人可上传/删除/生成链接 | 管理员密码 + HttpOnly 签名 Cookie；写操作同源校验 |
 | 调试接口 | `/api/debug` 暴露 Token 前缀 | 已移除 |
@@ -47,7 +48,7 @@
 │  ├─ _headers                 # 静态资源安全头 / 缓存策略
 │  └─ assets/
 │     ├─ styles.css            # 手写设计系统（无 Tailwind 运行时）
-│     ├─ app.js                # 首页：文件列表、预览、登录、上传、分享
+│     ├─ app.js                # 首页：文件工作区（速览/网格/最近）、预览、登录、上传、分享
 │     ├─ preview.js            # 供首页与分享页共用的预览渲染器
 │     ├─ share.js              # 分享页渲染入口
 │     ├─ vendor/               # 按版本自托管的预览库（PDF.js、Office、highlight.js 等）
@@ -185,7 +186,11 @@ npm run deploy
 
 ### 文件库
 
-- 访客：浏览列表、搜索、按类型筛选、预览、下载。
+- 访客：列表或网格浏览、搜索、按类型筛选、“最近”筛选、悬停看元数据、预览、下载。
+- 桌面（≥1080px）：点击文件在右侧打开速览，左侧列表保留并高亮当前文件；速览可放大到全屏，关闭全屏后回到同一文件的速览。按 Esc 先关闭速览。
+- 视图切换：列表 / 网格两种方式，选择会记在浏览器里；网格里图片显示缩略图，其他类型显示配色封面与扩展名。
+- 最近使用：打开预览或下载会记录到“最近”，最多保留 12 个；清除站点数据即可重置。
+- 窄屏与移动端：速览栏不显示，点文件仍打开全屏预览，网格自动减为两列。
 - 管理员：点击右上角锁图标 → 输入密码 → 登录。此时才会出现上传区、分享与删除按钮。
 - 上传：点击或拖拽多个文件，XHR 展示真实上传进度；保存后列表自动刷新。
 - 分享：在文件行点击分享图标 → 选择 1 小时 / 24 小时 / 3 天 / 7 天 → 生成签名链接。
@@ -199,9 +204,13 @@ npm run deploy
 - 文本/代码预览以纯文本/转义后的 HTML 呈现，避免把上传的 HTML 当页面执行。
 - SVG 预览由响应头 `Content-Security-Policy: sandbox` 隔离。
 
-![PDF 预览：PDF.js 查看器、文字层与工具栏](docs/images/preview.jpg)
+![速览：左侧文件列表保留，右侧 PDF.js 查看器、文字层与工具栏](docs/images/preview.jpg)
+
+![深色主题下的速览](docs/images/preview-dark.jpg)
 
 ![Excel 预览：工作表标签与行列数提示](docs/images/preview-xlsx.jpg)
+
+![网格视图：图片缩略图与类型封面](docs/images/preview-grid.jpg)
 
 ### 公开 / 私有模式
 
@@ -347,6 +356,7 @@ DSH 有一个官方可选插件「Change requests & worktrees / 变更请求与 
 - 分享链接没有“提前撤销单个链接”的服务端列表；删除文件或轮换 `SHARE_SECRET` 会让所有相关链接失效。若需要单链接撤销/下载次数限制，可加 D1/KV 记录。
 - 登录接口只有 350 ms 失败延迟；建议在 Cloudflare Dashboard 为 `/api/login` 配 Rate Limiting 规则，或启用 Cloudflare Access / Turnstile。
 - 字体使用系统 Segoe UI / Microsoft YaHei，不下载 webfont；在非 Windows 系统会回退到 system-ui，视觉细节会略有不同。
+- 速览是桌面布局（≥1080px）；更窄的窗口会回退到全屏预览。悬停元数据卡只在有鼠标的设备上出现，触屏用点击预览即可。
 - 背景照片来自南京师范大学官网，已压缩并自托管；正式对外发布前请确认图片使用许可，或替换成你自己的照片（替换 `public/assets/hero-*.webp`、`og.jpg` 即可）。
 - RSS 只输出摘要；如需全文 RSS 可扩展 `scripts/build.mjs`。
 - 旧的 `.github/workflows/upload-pdf.yml`、`backup.ps1`、`sync.ps1` 是上一版的遗留文件；不参与新站点运行，可自行删除或按需保留。
@@ -356,6 +366,7 @@ DSH 有一个官方可选插件「Change requests & worktrees / 变更请求与 
 ## 9. 参考与致谢
 
 - 界面方向：Windows 11 / Edge 原生 Fluent 风格（系统字体、Mica 式半透明页眉、圆角卡片、浅/深色自动切换）。
+- 文件工作区参考：Dropbox 的快速预览、OneDrive / SharePoint 的 Fluent 2 列表与详情、Google Drive 的悬停卡、Cloudreve 的网格 + 侧栏、Linear 的层级与克制用色；只借鉴交互方式，未复制代码或素材（详见 [docs/RESEARCH.md](docs/RESEARCH.md) 第 4 节）。
 - 文件预览组件：[PDF.js](https://github.com/mozilla/pdf.js)、[docx-preview](https://github.com/VolodymyrBaydalka/docxjs)、[JSZip](https://github.com/Stuk/jszip)、[SheetJS CE](https://sheetjs.com/)、[pptx-preview](https://www.npmjs.com/package/pptx-preview)、[highlight.js](https://github.com/highlightjs/highlight.js)，均按各自许可自托管；版本、许可与 `npm audit` 备注见 [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md)。
 - 调研过程中参考过的博客与文件分享项目见 [docs/RESEARCH.md](docs/RESEARCH.md)；旧的纸张/衬线方案已弃用。
 - R2 与 Workers 文档、社区项目见 [docs/RESEARCH.md](docs/RESEARCH.md)。
