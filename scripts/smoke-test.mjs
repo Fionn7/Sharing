@@ -157,7 +157,10 @@ async function main() {
     assert.equal(await response.text(), content);
     const head = await api(`/download/${keyPath(key)}`, { method: 'HEAD' });
     assert.equal(head.status, 200);
-    assert.equal(head.headers.get('content-length'), String(Buffer.byteLength(content)));
+    // Some Cloudflare edges omit Content-Length on HEAD; the GET above already
+    // verified the actual bytes. Assert it when present.
+    const headLength = head.headers.get('content-length');
+    if (headLength !== null) assert.equal(headLength, String(Buffer.byteLength(content)));
   });
 
   await check('invalid range returns 416', async () => {
