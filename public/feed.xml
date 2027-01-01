@@ -4,7 +4,7 @@
     <title>Sharing 手记</title>
     <link>https://fionn7sharing.site/</link>
     <atom:link href="https://fionn7sharing.site/feed.xml" rel="self" type="application/rss+xml"/>
-    <description>把值得留下的，收进同一个地方。</description>
+    <description>笔记与文件。</description>
     <language>zh-CN</language>
     <lastBuildDate>Thu, 31 Dec 2026 16:00:00 GMT</lastBuildDate>
     <item>
@@ -12,21 +12,21 @@
       <link>https://fionn7sharing.site/notes/why-sharing/</link>
       <guid isPermaLink="true">https://fionn7sharing.site/notes/why-sharing/</guid>
       <pubDate>Thu, 31 Dec 2026 16:00:00 GMT</pubDate>
-      <description>给这个空间起名字的时候，我想到的不是“库”，而是一个动作。分享，也留存。</description>
+      <description>起名字的时候没想太多，Sharing 够直白，就先用了。</description>
     </item>
     <item>
-      <title>把文件放在一个看得见的地方</title>
+      <title>整理资料的一点习惯</title>
       <link>https://fionn7sharing.site/notes/a-place-for-files/</link>
       <guid isPermaLink="true">https://fionn7sharing.site/notes/a-place-for-files/</guid>
       <pubDate>Sat, 19 Dec 2026 16:00:00 GMT</pubDate>
-      <description>课件、文档、图片、影音……与其散落在聊天记录和下载文件夹里，不如给它们留一个可以翻阅的位置。</description>
+      <description>课件、论文和软件安装包，现在都放在这里。按类型分好，找起来省事。</description>
     </item>
     <item>
-      <title>最近收集的几件小事</title>
+      <title>最近在用的几样东西</title>
       <link>https://fionn7sharing.site/notes/small-things/</link>
       <guid isPermaLink="true">https://fionn7sharing.site/notes/small-things/</guid>
       <pubDate>Sat, 05 Dec 2026 16:00:00 GMT</pubDate>
-      <description>一张校园四季的照片，几份正在读的资料，还有把它们放在一起的念头。</description>
+      <description>最近把常用的工具和资料重新过了一遍，顺手记一下。</description>
     </item>
   </channel>
 </rss>

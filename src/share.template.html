@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <meta name="referrer" content="no-referrer">
-  <meta name="theme-color" content="#F3EDE2">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f3f3">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#202020">
   <title>{{TITLE}}</title>
   <meta name="description" content="{{DESCRIPTION}}">
   <meta property="og:type" content="website">
@@ -14,29 +16,27 @@
   <meta property="og:image" content="{{SITE_ORIGIN}}/assets/og.jpg">
   <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
-  <link rel="preload" href="/assets/fonts/instrument-serif-latin-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/styles.css">
   <script type="module" src="/assets/share.js"></script>
 </head>
 <body class="share-page">
   <header class="share-header">
-    <a class="brand" href="/" aria-label="Sharing 首页">Sharing<span class="brand-dot">.</span></a>
-    <span class="share-header-note">一份被分享的文件</span>
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">S</span><span>Sharing</span></a>
+    <span class="share-header-note">分享的文件</span>
   </header>
 
   <main class="share-main">
     <div class="share-intro">
-      <p class="eyebrow">SHARED VIA SHARING</p>
       <h1 class="share-title">{{FILE_NAME}}</h1>
       <p class="share-meta">{{FILE_META}}</p>
     </div>
 
     <article class="share-card">
       <div class="share-card-head">
-        <span class="file-icon file-icon--large"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-{{FILE_KIND}}"></use></svg></span>
+        <span class="file-icon file-icon--large" data-kind="{{FILE_KIND}}"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#i-{{FILE_KIND}}"></use></svg></span>
         <div class="share-card-titles">
           <p class="share-card-name">{{FILE_NAME}}</p>
-          <p class="share-card-meta">来自 Sharing 的分享 · 链接有效期至 {{EXPIRES_TEXT}}</p>
+          <p class="share-card-meta">链接有效期至 {{EXPIRES_TEXT}}</p>
         </div>
       </div>
 
@@ -58,13 +58,13 @@
       </div>
     </article>
 
-    <p class="share-footnote">分享链接会到期失效；如果已过期，请联系分享者重新生成。Sharing 只负责把文件递到你手里。</p>
+    <p class="share-footnote">链接到期后会失效。如果已经过期，请联系分享者重新生成。</p>
   </main>
 
   <footer class="site-footer site-footer--simple">
-    <div class="footer-inner">
+    <div class="frame footer-inner">
       <span>© {{YEAR}} Sharing</span>
-      <span>写点东西，收点东西。</span>
+      <span>Fionn7</span>
     </div>
   </footer>
 </body>

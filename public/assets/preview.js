@@ -86,7 +86,7 @@ function fallback(container, title, detail) {
 
 function showError(container, error) {
   const message = error && error.message ? error.message : '未知错误';
-  fallback(container, '预览加载失败', `${message}。可以下载后查看。`);
+  fallback(container, '预览加载失败', `${message}。请下载后查看。`);
 }
 
 async function renderOffice(ext, url, container) {
@@ -151,7 +151,7 @@ export async function renderPreview({ ext, url, container, name, size }) {
 
   try {
     if (type === 'other' || !url) {
-      fallback(container, '这种文件暂时不能在线预览', '把它下载下来，用熟悉的软件打开吧。');
+      fallback(container, '无法在线预览', '请下载后查看。');
       return;
     }
 
@@ -162,7 +162,7 @@ export async function renderPreview({ ext, url, container, name, size }) {
       img.alt = name ? `${name} 的预览` : '图片预览';
       img.decoding = 'async';
       img.loading = 'eager';
-      img.addEventListener('error', () => fallback(container, '图片加载失败', '图片可能已被移除，或暂时无法访问。'), { once: true });
+      img.addEventListener('error', () => fallback(container, '图片加载失败', '请稍后重试，或下载查看。'), { once: true });
       container.appendChild(img);
       return;
     }
@@ -203,7 +203,7 @@ export async function renderPreview({ ext, url, container, name, size }) {
       video.playsInline = true;
       video.preload = 'metadata';
       video.src = url;
-      video.addEventListener('error', () => fallback(container, '视频无法播放', '浏览器可能不支持这种格式，可以下载后查看。'), { once: true });
+      video.addEventListener('error', () => fallback(container, '视频无法播放', '浏览器可能不支持这个格式，请下载查看。'), { once: true });
       container.appendChild(video);
       return;
     }
@@ -214,14 +214,14 @@ export async function renderPreview({ ext, url, container, name, size }) {
       audio.controls = true;
       audio.preload = 'metadata';
       audio.src = url;
-      audio.addEventListener('error', () => fallback(container, '音频无法播放', '浏览器可能不支持这种格式，可以下载后查看。'), { once: true });
+      audio.addEventListener('error', () => fallback(container, '音频无法播放', '浏览器可能不支持这个格式，请下载查看。'), { once: true });
       container.appendChild(audio);
       return;
     }
 
     if (type === 'text') {
       if (size && size > 2 * 1024 * 1024) {
-        fallback(container, '文本文件比较大', '为了避免页面卡顿，超过 2 MB 的文本请下载后查看。');
+        fallback(container, '文本文件较大', '超过 2 MB，请下载后查看。');
         return;
       }
       const response = await fetch(url);

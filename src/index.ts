@@ -185,16 +185,18 @@ function htmlError(status: number, title: string, message: string): Response {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f3f3">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#202020">
 <title>${escapeHtml(title)} · Sharing</title>
 <link rel="stylesheet" href="/assets/styles.css">
 </head>
 <body class="error-page">
 <main class="error-card">
-  <a class="brand" href="/">Sharing<span class="brand-dot">.</span></a>
-  <p class="eyebrow">A SMALL NOTE</p>
+  <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">S</span><span>Sharing</span></a>
   <h1>${escapeHtml(title)}</h1>
   <p>${escapeHtml(message)}</p>
-  <a class="btn btn-ink" href="/">回到首页</a>
+  <a class="btn btn-accent" href="/">回到首页</a>
 </main>
 </body>
 </html>`;
@@ -449,7 +451,7 @@ async function listAllObjects(env: Env): Promise<any[]> {
 async function handleGetFiles(request: Request, env: Env): Promise<Response> {
   if (!env.FILES) return json({ ok: false, message: 'R2 存储尚未绑定（请检查 FILES binding）', files: [], count: 0 }, 500);
   if (!libraryIsPublic(env) && !(await isAdmin(request, env))) {
-    return json({ ok: false, code: 'UNAUTHORIZED', message: '这个资料库仅对管理员开放，请先登录。', files: [], count: 0 }, 401);
+    return json({ ok: false, code: 'UNAUTHORIZED', message: '文件暂未对访客开放，请先登录。', files: [], count: 0 }, 401);
   }
   try {
     const objects = await listAllObjects(env);
@@ -459,7 +461,7 @@ async function handleGetFiles(request: Request, env: Env): Promise<Response> {
     return json({ ok: true, files, count: files.length });
   } catch (error) {
     console.error('list files failed', error instanceof Error ? error.message : error);
-    return json({ ok: false, message: '读取资料库失败，请稍后重试。', files: [], count: 0 }, 500);
+    return json({ ok: false, message: '读取文件列表失败，请稍后重试。', files: [], count: 0 }, 500);
   }
 }
 
@@ -492,7 +494,7 @@ async function handleUpload(request: Request, env: Env): Promise<Response> {
       httpMetadata: { contentType },
       customMetadata: { name: encodeURIComponent(name), uploadedAt },
     });
-    if (!object) return json({ ok: false, message: '保存到 R2 失败，请重试。' }, 500);
+    if (!object) return json({ ok: false, message: '保存失败，请重试。' }, 500);
     return json({
       ok: true,
       file: {
@@ -509,7 +511,7 @@ async function handleUpload(request: Request, env: Env): Promise<Response> {
     });
   } catch (error) {
     console.error('upload failed', error instanceof Error ? error.message : error);
-    return json({ ok: false, message: '上传到 R2 失败，请稍后重试。' }, 500);
+    return json({ ok: false, message: '上传失败，请稍后重试。' }, 500);
   }
 }
 
@@ -582,23 +584,23 @@ async function handleSharePage(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const rest = url.pathname.slice(3);
   const slash = rest.lastIndexOf('/');
-  if (slash <= 0) return htmlError(400, '无效的分享链接', '这个链接的格式不太对。');
+  if (slash <= 0) return htmlError(400, '无效的分享链接', '链接格式不正确。');
   let key: string | null = null;
   try {
     key = decodeURIComponent(rest.slice(0, slash));
   } catch {
     key = null;
   }
-  if (!key || !fileKeyIsValid(key)) return htmlError(400, '无效的分享链接', '这个链接的格式不太对。');
+  if (!key || !fileKeyIsValid(key)) return htmlError(400, '无效的分享链接', '链接格式不正确。');
   const token = rest.slice(slash + 1);
   if (!env.SHARE_SECRET) return htmlError(503, '分享功能尚未启用', '站点还没有配置分享密钥。');
   if (!(await verifyShareToken(key, token, env.SHARE_SECRET))) {
-    return htmlError(403, '分享链接已失效', '这个链接可能已经过期，或者复制得不完整。');
+    return htmlError(403, '分享链接已失效', '链接可能已过期，或没有复制完整。');
   }
   if (!env.FILES) return htmlError(500, '存储暂时不可用', 'R2 存储尚未绑定，请稍后再试。');
 
   const object = await env.FILES.head(key);
-  if (!object) return htmlError(404, '文件不存在', '它可能已经被删除，或从未存在过。');
+  if (!object) return htmlError(404, '文件不存在', '文件可能已被删除。');
   const file = fileFromObject(object);
   const expires = Number(token.slice(0, token.indexOf('.')));
   const expiresText = formatDateTime(new Date(expires * 1000).toISOString());
@@ -609,7 +611,7 @@ async function handleSharePage(request: Request, env: Env): Promise<Response> {
 
   const replacements: Record<string, string> = {
     '{{TITLE}}': escapeHtml(`${file.name} · Sharing`),
-    '{{DESCRIPTION}}': escapeHtml(`Sharing 分享：${file.name}`),
+    '{{DESCRIPTION}}': escapeHtml(`Sharing：${file.name}`),
     '{{FILE_NAME}}': escapeHtml(file.name),
     '{{FILE_META}}': escapeHtml(`${file.categoryLabel} · ${formatBytes(file.size)} · ${file.kind === 'file' ? '文件' : file.ext.toUpperCase()}`),
     '{{FILE_KIND}}': escapeHtml(file.kind),
@@ -816,7 +818,7 @@ export default {
       }
 
       if (method === 'GET' || method === 'HEAD') {
-        return htmlError(404, '这一页走丢了。', '也许它被移到了别处，或者从来就不在这里。回到首页，手记和资料都还在。');
+        return htmlError(404, '页面不存在', '链接可能写错了，或者内容已经被移动。可以回到首页重新找一下。');
       }
       return new Response('Not Found', {
         status: 404,

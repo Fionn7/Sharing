@@ -108,13 +108,13 @@ function setAdminState(admin) {
   if (panel) panel.hidden = !state.admin;
   const toggle = $('#adminToggle');
   if (toggle) {
-    toggle.setAttribute('aria-label', state.admin ? '编辑模式已开启，前往上传区' : '管理员登录');
-    toggle.title = state.admin ? '编辑模式' : '管理员入口';
+    toggle.setAttribute('aria-label', state.admin ? '已登录，前往上传区' : '管理员登录');
+    toggle.title = state.admin ? '管理' : '管理员登录';
     const use = toggle.querySelector('use');
     if (use) use.setAttribute('href', state.admin ? '/assets/icons.svg#i-unlock' : '/assets/icons.svg#i-lock');
   }
   const hint = $('#libraryHint');
-  if (hint) hint.textContent = state.admin ? '编辑模式：可上传、分享或删除资料' : '点击标题可预览，使用右侧按钮下载';
+  if (hint) hint.textContent = state.admin ? '已登录：可上传、分享或删除文件' : '点击文件名预览，右侧图标下载';
 }
 
 function openLoginDialog() {
@@ -143,7 +143,6 @@ function describeFile(file) {
 function skeletonMarkup() {
   return Array.from({ length: 4 }).map(() => `
     <div class="skeleton-row" aria-hidden="true">
-      <span class="skeleton is-short"></span>
       <span class="skeleton is-round"></span>
       <span class="skeleton is-name"></span>
       <span class="skeleton is-short"></span>
@@ -173,13 +172,13 @@ function updateCounts() {
   if (!count) return;
   const total = state.files.length;
   if (state.loading) {
-    count.textContent = '正在整理资料…';
+    count.textContent = '正在加载…';
     return;
   }
   if (state.category === 'all' && !state.query.trim()) {
-    count.textContent = total > 0 ? `共 ${total} 份资料` : '资料库是空的';
+    count.textContent = total > 0 ? `共 ${total} 个文件` : '还没有文件';
   } else {
-    count.textContent = `找到 ${state.filtered.length} 份 / 共 ${total} 份`;
+    count.textContent = `找到 ${state.filtered.length} 个 / 共 ${total} 个`;
   }
 }
 
@@ -203,15 +202,15 @@ function renderFileList(files) {
   if (files.length === 0) {
     list.innerHTML = '';
     if (state.files.length === 0) {
-      showEmptyState('这里暂时是空的', '等第一份资料放进来。');
+      showEmptyState('暂无文件', '还没有上传文件。');
     } else {
-      showEmptyState('没有找到匹配的资料', '换个关键词，或切换一个类型试试。');
+      showEmptyState('没有找到匹配的文件', '换个关键词，或切换类别试试。');
     }
     return;
   }
 
   hideEmptyState();
-  list.innerHTML = files.map((file, index) => {
+  list.innerHTML = files.map((file) => {
     const previewable = Boolean(file.previewable);
     const nameAction = previewable ? 'preview' : 'download';
     const adminActions = state.admin
@@ -220,8 +219,7 @@ function renderFileList(files) {
     const previewAction = previewable ? iconButton('preview', file, `预览 ${file.name}`, 'eye') : '';
     return `
       <div class="file-row" role="listitem" data-key="${escapeHtml(file.key)}">
-        <span class="file-index" aria-hidden="true">${String(index + 1).padStart(2, '0')}</span>
-        <span class="file-icon">${iconTag(file.kind)}</span>
+        <span class="file-icon" data-kind="${escapeHtml(file.kind)}">${iconTag(file.kind)}</span>
         <div class="file-main">
           <button type="button" class="file-name" data-action="${nameAction}" data-key="${escapeHtml(file.key)}" title="${previewable ? '点击预览' : '点击下载'}">${escapeHtml(file.name)}</button>
           <div class="file-sub">
@@ -277,11 +275,11 @@ async function loadFiles() {
     }
     updateCounts();
     if (error instanceof ApiError && error.status === 401) {
-      showEmptyState('资料库暂未对访客开放', '如果你是这个站点的管理员，请点击右上角的锁登录。');
+      showEmptyState('文件暂未对访客开放', '如果你是这个站点的管理员，请点击右上角的锁登录。');
       return;
     }
-    showEmptyState('资料暂时没有加载出来', '可能是网络或存储配置的问题，稍后刷新再试。');
-    toast(error.message || '读取资料库失败', 'error');
+    showEmptyState('文件暂时加载失败', '可能是网络或存储配置的问题，稍后刷新再试。');
+    toast(error.message || '读取文件列表失败', 'error');
   }
 }
 
@@ -323,7 +321,10 @@ function openPreview(file) {
   $('#previewTitle').textContent = file.name;
   $('#previewMeta').textContent = describeFile(file);
   const icon = $('#previewIcon');
-  if (icon) icon.innerHTML = iconTag(file.kind);
+  if (icon) {
+    icon.innerHTML = iconTag(file.kind);
+    icon.dataset.kind = file.kind || 'file';
+  }
   const download = $('#previewDownload');
   if (download) {
     download.href = filePath(file, 'download');
@@ -461,7 +462,7 @@ async function deleteFile(file) {
   if (!window.confirm(`确定要删除「${file.name}」吗？\n删除后，已有的分享链接也会失效。`)) return;
   try {
     await apiJson(`/api/files/${encodeURIComponent(file.key)}`, { method: 'DELETE' });
-    toast('资料已删除', 'success');
+    toast('文件已删除', 'success');
     await loadFiles();
   } catch (error) {
     if (!(error instanceof ApiError && error.status === 401)) {
@@ -549,7 +550,7 @@ async function runUpload(file, ui) {
     const percent = Math.min(100, Math.round(ratio * 100));
     ui.bar.style.width = `${percent}%`;
     ui.pct.textContent = `${percent}%`;
-    if (percent >= 100) ui.status.textContent = '上传完成，正在写入 R2…';
+    if (percent >= 100) ui.status.textContent = '正在保存…';
     else ui.status.textContent = `正在上传 · ${formatBytes(file.size * ratio)} / ${formatBytes(file.size)}`;
   });
 
@@ -557,8 +558,8 @@ async function runUpload(file, ui) {
     ui.item.classList.add('is-done');
     ui.bar.style.width = '100%';
     ui.pct.textContent = '100%';
-    ui.status.textContent = '已保存到资料库';
-    toast(`已添加：${file.name}`, 'success');
+    ui.status.textContent = '上传完成';
+    toast(`上传成功：${file.name}`, 'success');
     window.setTimeout(() => ui.item.remove(), 1800);
     await loadFiles();
     return true;
@@ -651,7 +652,7 @@ function bindEvents() {
       closeDialog($('#loginDialog'));
       if (input) input.value = '';
       setAdminState(true);
-      toast('已进入编辑模式', 'success');
+      toast('登录成功', 'success');
       await loadFiles();
       const area = $('#uploadArea');
       window.setTimeout(() => area?.focus(), 80);
@@ -661,7 +662,7 @@ function bindEvents() {
         errorEl.hidden = false;
       }
     } finally {
-      if (button) { button.disabled = false; button.textContent = '进入编辑模式'; }
+      if (button) { button.disabled = false; button.textContent = '登录'; }
     }
   });
 
@@ -670,7 +671,7 @@ function bindEvents() {
       await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });
     } catch { /* ignore */ }
     setAdminState(false);
-    toast('已退出编辑模式');
+    toast('已退出登录');
     await loadFiles();
   });
 
@@ -688,7 +689,7 @@ function bindEvents() {
     const errorEl = $('#loginError');
     if (errorEl) errorEl.hidden = true;
     const button = $('#loginSubmit');
-    if (button) { button.disabled = false; button.textContent = '进入编辑模式'; }
+    if (button) { button.disabled = false; button.textContent = '登录'; }
   });
 
   $('#shareDialog')?.addEventListener('close', () => {

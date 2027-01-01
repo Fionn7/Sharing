@@ -1,17 +1,17 @@
 # Sharing
 
-> 把值得留下的，收进同一个地方。
+> 笔记与文件。
 
-`Sharing` 现在是一处**个人博客 + 资料库**：手记是静态生成的，资料通过 Cloudflare R2 存储，并由同一个 Worker 提供上传、下载、在线预览、限时分享和后台管理。
+`Sharing` 是一个**个人博客 + 文件库**：手记是静态生成的，文件通过 Cloudflare R2 存储，并由同一个 Worker 提供上传、下载、在线预览、限时分享和后台管理。
 
 - 线上地址：<https://fionn7sharing.site>
-- 设计气质：暖纸色、墨黑衬线、单一朱砂强调色、编号与细线、宽留白
+- 界面：Windows 11 / Edge 原生 Fluent 风格，系统 Segoe UI 字体、浅色/深色自动适配、克制的蓝色强调
 - 运行方式：Cloudflare Workers + Workers Static Assets + R2
 - 运行时不再依赖 GitHub Releases / Contents 存文件
 
-![Sharing 首页（本地演示数据）](docs/images/home.jpg)
+![Sharing 首页](docs/images/home.jpg)
 
-<p align="center"><sub>首页 · 纸页、衬线、编号与宽留白；手记在线可读，资料在下方可预览/下载。</sub></p>
+<p align="center"><sub>首页：系统字体、白色圆角卡片、蓝色强调；手记在线可读，文件在下方可预览/下载。</sub></p>
 
 ---
 
@@ -20,9 +20,10 @@
 | 方面 | 之前 | 现在 |
 | --- | --- | --- |
 | 文件存储 | GitHub Releases / Contents | Cloudflare R2（私有桶 + Worker 代理） |
-| 页面 | 深色玻璃拟态，单页文件工具 | 纸张/编辑部风格的个人博客，手记独立成页 |
-| 字体与图标 | Tailwind CDN、Font Awesome CDN、运行时生成 CSS | 自托管 CSS + 自托管开源字体 + 内联 SVG 图标 |
-| 首页体积 | 约 960 KB、首屏加载 Excel/Word/PPT 解析库 | 首屏约 376 KB（其中自托管字体 230 KB），Office 库仅在打开对应文档时加载 |
+| 页面 | 深色玻璃拟态，单页文件工具 | Windows 11 / Edge 原生 Fluent 风格的个人博客，手记独立成页 |
+| 字体与图标 | Tailwind CDN、Font Awesome CDN、运行时生成 CSS | 自托管 CSS + 系统 Segoe UI 字体 + 内联 SVG 图标（无 webfont） |
+| 首页体积 | 约 960 KB、首屏加载 Excel/Word/PPT 解析库 | 首屏约 169 KB（无 webfont），Office 库仅在打开对应文档时加载 |
+| 文案 | 偏抒情的模板化文案与示例手记 | 平实、具体的第一人称说明；界面统一使用“手记 / 文件” |
 | 后台 | 无鉴权，任何人可上传/删除/生成链接 | 管理员密码 + HttpOnly 签名 Cookie；写操作同源校验 |
 | 调试接口 | `/api/debug` 暴露 Token 前缀 | 已移除 |
 | 分享链接 | 默认密钥硬编码、签名可能含 `-` 导致失效 | 必须配置 `SHARE_SECRET`；新格式签名稳定 |
@@ -45,11 +46,10 @@
 │  ├─ _headers                 # 静态资源安全头 / 缓存策略
 │  └─ assets/
 │     ├─ styles.css            # 手写设计系统（无 Tailwind 运行时）
-│     ├─ app.js                # 首页：资料列表、预览、登录、上传、分享
+│     ├─ app.js                # 首页：文件列表、预览、登录、上传、分享
 │     ├─ preview.js            # 供首页与分享页共用的预览渲染器
 │     ├─ share.js              # 分享页渲染入口
 │     ├─ icons.svg             # 自定义 SVG 图标精灵
-│     ├─ fonts/                # 自托管 Instrument Serif + Noto Serif SC
 │     ├─ hero-960.webp / hero-1440.webp
 │     ├─ og.jpg / favicon.svg / apple-touch-icon.png
 ├─ src/
@@ -104,7 +104,7 @@ npm run test:api    # 需要先启动 npm run dev；默认使用 .dev.vars 里�
 
 `npm run test:api` 覆盖：健康检查、匿名越权（上传/删除/分享/跨站请求）、登录、R2 上传与元数据、列表、文本预览、Range、下载/HEAD、416、分享页、篡改签名、非预览类型、路径穿越、删除与登出、静态资源与安全头。
 
-> 该测试默认站点处于 `LIBRARY_PUBLIC = "true"`（公开资料库）模式；切到私有模式后，请使用 `scripts/smoke-test.mjs` 中的管理员 Cookie 逻辑，或参考 `docs/SECURITY.md` 的私有模式验收项。
+> 该测试默认站点处于 `LIBRARY_PUBLIC = "true"`（公开文件库）模式；切到私有模式后，请使用 `scripts/smoke-test.mjs` 中的管理员 Cookie 逻辑，或参考 `docs/SECURITY.md` 的私有模式验收项。
 
 ---
 
@@ -178,10 +178,10 @@ npm run deploy
 
 > `public/notes/<slug>/` 是构建产物；增删文章后重新构建即可。文章 slug 默认取文件名，也可以用 front matter 的 `slug` 指定。
 
-### 资料库
+### 文件库
 
 - 访客：浏览列表、搜索、按类型筛选、预览、下载。
-- 管理员：点击右上角锁图标 → 输入密码 → 进入编辑模式。此时才会出现上传区、分享与删除按钮。
+- 管理员：点击右上角锁图标 → 输入密码 → 登录。此时才会出现上传区、分享与删除按钮。
 - 上传：点击或拖拽多个文件，XHR 展示真实上传进度；保存后列表自动刷新。
 - 分享：在文件行点击分享图标 → 选择 1 小时 / 24 小时 / 3 天 / 7 天 → 生成签名链接。
 - 删除：会二次确认；删除后旧分享链接自动失效。
@@ -199,7 +199,7 @@ npm run deploy
 LIBRARY_PUBLIC = "true"
 ```
 
-- `"true"`（默认）：资料库对访客公开可读；上传、删除、分享仍需管理员登录。适合博客形态。
+- `"true"`（默认）：文件对访客公开可读；上传、删除、分享仍需管理员登录。适合博客形态。
 - `"false"`：列表、下载、预览都要求管理员 Cookie 或有效的分享链接；分享链接依然可给外部使用。适合纯私人云盘。
 
 ### 修改站点标题/文案/配色
@@ -220,7 +220,7 @@ LIBRARY_PUBLIC = "true"
 2. 下载每个文件并计算 SHA-256；
 3. 登录新站点，通过正常的 `/api/upload` 上传到 R2（保留原文件名与上传日期）；
 4. 写入 `migration-manifest.json`（已加入 `.gitignore`），可重复运行：已存在的显示名会跳过；
-5. 新站点资料列表按显示名去重。
+5. 新站点文件列表按显示名去重。
 
 ### 推荐方式：GitHub API（需 token，避免 60 次/小时的匿名限流）
 
@@ -284,11 +284,11 @@ gh auth setup-git
 
 git remote -v          # 应指向 https://github.com/Fionn7/Sharing.git
 git status
-git checkout -b redesign/editorial-r2
+git checkout -b feat/your-change
 # 修改、构建、测试……
 git add -A
-git commit -m "Redesign Sharing: editorial blog + R2 file library"
-git push -u origin redesign/editorial-r2
+git commit -m "Update Sharing"
+git push -u origin feat/your-change
 gh pr create --fill   # 或者直接合并到 main
 ```
 
@@ -333,7 +333,7 @@ DSH 有一个官方可选插件「Change requests & worktrees / 变更请求与 
 - 单文件上限默认 100 MB（Cloudflare Workers 免费/Pro 请求体限制）；超过上限的大文件应改为 R2 S3 预签名直传，Worker 只签发 URL。
 - 分享链接没有“提前撤销单个链接”的服务端列表；删除文件或轮换 `SHARE_SECRET` 会让所有相关链接失效。若需要单链接撤销/下载次数限制，可加 D1/KV 记录。
 - 登录接口只有 350 ms 失败延迟；建议在 Cloudflare Dashboard 为 `/api/login` 配 Rate Limiting 规则，或启用 Cloudflare Access / Turnstile。
-- 手记字体子集覆盖当前站点静态文案；新增文章若出现新汉字，会自动回退到系统宋体（Songti SC / SimSun），不影响阅读。需要完全一致的字体可重新生成 Noto Serif SC 子集。
+- 字体使用系统 Segoe UI / Microsoft YaHei，不下载 webfont；在非 Windows 系统会回退到 system-ui，视觉细节会略有不同。
 - 背景照片来自南京师范大学官网，已压缩并自托管；正式对外发布前请确认图片使用许可，或替换成你自己的照片（替换 `public/assets/hero-*.webp`、`og.jpg` 即可）。
 - RSS 只输出摘要；如需全文 RSS 可扩展 `scripts/build.mjs`。
 - 旧的 `.github/workflows/upload-pdf.yml`、`backup.ps1`、`sync.ps1` 是上一版的遗留文件；不参与新站点运行，可自行删除或按需保留。
@@ -342,8 +342,8 @@ DSH 有一个官方可选插件「Change requests & worktrees / 变更请求与 
 
 ## 9. 参考与致谢
 
-- 字体：[Instrument Serif](https://github.com/google/fonts/tree/main/ofl/instrumentserif)、[Noto Serif SC](https://github.com/google/fonts/tree/main/ofl/notoserifsc)（SIL Open Font License 1.1，许可证随字体放在 `public/assets/fonts/`）。
-- 设计参考：Tufte CSS、QuietPages、Astro Ink 等编辑/纸张风格（见 [docs/RESEARCH.md](docs/RESEARCH.md)）。
+- 界面方向：Windows 11 / Edge 原生 Fluent 风格（系统字体、Mica 式半透明页眉、圆角卡片、浅/深色自动切换）。
+- 调研过程中参考过的博客与文件分享项目见 [docs/RESEARCH.md](docs/RESEARCH.md)；旧的纸张/衬线方案已弃用。
 - R2 与 Workers 文档、社区项目见 [docs/RESEARCH.md](docs/RESEARCH.md)。
 
-> Sharing 不是仓库管理后台，它只是一处写点东西、收点东西的小角落。
+> Sharing 是一个笔记与文件并存的个人站点，界面尽量保持简单。

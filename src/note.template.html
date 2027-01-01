@@ -3,7 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#F3EDE2">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f3f3">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#202020">
   <title>{{TITLE}} · Sharing</title>
   <meta name="description" content="{{SUMMARY}}">
   <meta name="author" content="Fionn7">
@@ -22,7 +24,6 @@
   <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <link rel="alternate" type="application/rss+xml" title="Sharing 手记" href="/feed.xml">
-  <link rel="preload" href="/assets/fonts/instrument-serif-latin-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/styles.css">
 </head>
 <body class="note-page">
@@ -30,10 +31,10 @@
 
   <header class="site-header site-header--note">
     <div class="frame header-inner">
-      <a class="brand" href="/" aria-label="Sharing 首页">Sharing<span class="brand-dot">.</span></a>
+      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">S</span><span>Sharing</span></a>
       <nav class="site-nav" aria-label="主导航">
         <a href="/#notes">手记</a>
-        <a href="/#library">资料</a>
+        <a href="/#library">文件</a>
         <a href="/#about">关于</a>
       </nav>
       <a class="icon-button header-admin" href="/" aria-label="返回首页" title="返回首页">
@@ -45,7 +46,6 @@
   <main id="main" class="note-main">
     <article class="note-article">
       <header class="note-head">
-        <p class="eyebrow">NOTE <span class="eyebrow-sep">·</span> NO. {{INDEX}}</p>
         <h1>{{TITLE}}</h1>
         <div class="note-meta">
           <time datetime="{{DATE_ISO}}">{{DATE_DISPLAY}}</time>
@@ -76,16 +76,15 @@
   <footer class="site-footer site-footer--simple">
     <div class="frame footer-inner">
       <div class="footer-brand">
-        <a class="brand" href="/">Sharing<span class="brand-dot">.</span></a>
-        <p>写点东西，收点东西。</p>
+        <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">S</span><span>Sharing</span></a>
       </div>
       <nav class="footer-links" aria-label="页脚导航">
         <a href="/#notes">手记</a>
-        <a href="/#library">资料</a>
+        <a href="/#library">文件</a>
         <a href="/#about">关于</a>
         <a href="/feed.xml">RSS</a>
       </nav>
-      <p class="footer-copy">© {{YEAR}} Sharing · 写于南京，收于日常。</p>
+      <p class="footer-copy">© {{YEAR}} Sharing</p>
     </div>
   </footer>
 </body>

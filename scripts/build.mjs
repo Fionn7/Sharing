@@ -112,12 +112,11 @@ function loadNotes() {
   return notes;
 }
 
-function noteCard(note, number) {
+function noteCard(note) {
   const tags = note.tags.map((tag) => `<span class="note-tag">#${escapeHtml(tag)}</span>`).join('');
   return `<article class="note-card">
             <a class="note-card-link" href="/notes/${encodeURIComponent(note.slug)}/">
               <div class="note-card-top">
-                <span class="note-index">No. ${String(number).padStart(2, '0')}</span>
                 <time datetime="${escapeHtml(note.date)}">${formatDateDisplay(note.date)}</time>
               </div>
               <h3>${escapeHtml(note.title)}</h3>
@@ -147,9 +146,7 @@ function build() {
   const noteTemplate = fs.readFileSync(path.join(SRC, 'note.template.html'), 'utf8');
   const notFoundTemplate = fs.readFileSync(path.join(SRC, '404.template.html'), 'utf8');
 
-  // Oldest note is No. 01; the home grid lists newest first, matching the
-  // number shown on each note page.
-  const cards = notes.map((note, index) => noteCard(note, notes.length - index)).join('\n          ');
+  const cards = notes.map((note) => noteCard(note)).join('\n          ');
   const home = homeTemplate
     .replaceAll('{{NOTES_CARDS}}', cards || '<p class="empty-text">第一篇文章正在路上。</p>')
     .replaceAll('{{YEAR}}', String(YEAR))
@@ -176,7 +173,6 @@ function build() {
       .replaceAll('{{BODY}}', note.html)
       .replaceAll('{{OLDER_LINK}}', pagerLink('older', notes[index + 1]))
       .replaceAll('{{NEWER_LINK}}', pagerLink('newer', notes[index - 1]))
-      .replaceAll('{{INDEX}}', String(notes.length - index).padStart(2, '0'))
       .replaceAll('{{YEAR}}', String(YEAR))
       .replaceAll('{{SITE_URL}}', SITE_URL);
     assertNoPlaceholders(html, `notes/${note.slug}/index.html`);
@@ -211,7 +207,7 @@ function build() {
     <title>Sharing 手记</title>
     <link>${escapeXml(`${SITE_URL}/`)}</link>
     <atom:link href="${escapeXml(`${SITE_URL}/feed.xml`)}" rel="self" type="application/rss+xml"/>
-    <description>把值得留下的，收进同一个地方。</description>
+    <description>笔记与文件。</description>
     <language>zh-CN</language>
     <lastBuildDate>${lastBuild}</lastBuildDate>
 ${feedItems}

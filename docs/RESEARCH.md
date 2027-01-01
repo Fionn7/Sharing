@@ -1,6 +1,6 @@
 # GitHub 调研与取舍
 
-调研时间：2027-01-01（GitHub API 数据为当日快照）。目标：为 `Sharing` 找到可靠的 **Cloudflare R2 文件存储**方案，并参考 GitHub 上的编辑/纸张风格博客设计；同时确认 DSH 接入 GitHub 仓库的方式。
+调研时间：2027-01-01（GitHub API 数据为当日快照）。目标：为 `Sharing` 找到可靠的 **Cloudflare R2 文件存储**方案，并参考 GitHub 上的个人博客与文件分享项目；界面最终采用 Windows 11 / Edge 原生 Fluent 风格（早期调研的纸张/编辑风参考已弃用）。同时确认 DSH 接入 GitHub 仓库的方式。
 
 > 原则：参考官方文档与成熟项目的做法，不整站照搬。核心代码按本站的极简需求重新实现。
 
@@ -28,7 +28,7 @@
 | 预览需要 206 / `Content-Range` | 自行解析单段 `Range`，`FILES.get(key, { range: { offset, length } })`，返回 206 / 416 |
 | 条件请求可用 `onlyIf` | 暂未使用；设置了 `ETag` 与 `Accept-Ranges` |
 | 大文件分片、预签名直传 | 当前单文件上限 100 MB（Workers 请求体限制），走 Worker 流式上传；更大的文件后续改 S3 预签名 |
-| 静态资源走 Workers Static Assets | 首页、手记、CSS/JS/字体/图片全部由 `[assets]` 直接提供；Worker 只处理 API、下载、预览、分享页 |
+| 静态资源走 Workers Static Assets | 首页、手记、CSS/JS/图片全部由 `[assets]` 直接提供；字体使用系统 Segoe UI，无需下载；Worker 只处理 API、下载、预览、分享页 |
 | 分享 token / 下载计数放 D1 / KV | 当前分享 token 为无状态 HMAC；文件元数据随 R2 对象保存。若将来需要“单独撤销链接 / 计数 / 全文检索”，再引入 D1 或 KV |
 | 不要把私密桶挂公开域名，不要开放整桶列表 | 桶完全私有；Worker 的 `/api/files` 只返回资料列表，不暴露 R2 凭证或桶地址 |
 
@@ -96,7 +96,9 @@ GitHub 限制（来源：[Releases API](https://docs.github.com/en/rest/releases
 
 ---
 
-## 4. 编辑设计 / 纸张风格参考
+## 4. 博客与设计参考
+
+调研阶段看过下面这些项目（GitHub 数据为 2027-01-01 快照），它们对信息架构（手记 + 文件 + 归档）有参考价值；最终视觉方向在后续反馈后改为 **Windows 11 / Edge 原生 Fluent**，并未沿用它们的纸张或衬线风格。
 
 | 项目 | Star / License | 借鉴点 |
 | --- | --- | --- |
@@ -106,14 +108,14 @@ GitHub 限制（来源：[Releases API](https://docs.github.com/en/rest/releases
 | [QuietPages](https://github.com/xocothemes/quietpages) | 42★ / MIT | Newsreader 衬线阅读栏、主稿/分区/归档搜索、作者页 |
 | [Astro Ink](https://github.com/willimt/astro-theme-ink) | 12★ / MIT | 暖纸感、衬线标题、年度归档、版权页 |
 
-`Sharing` 的视觉取舍（详见 [DESIGN.md](DESIGN.md)）：
+`Sharing` 最终的视觉取舍（详见 [DESIGN.md](DESIGN.md)）：
 
-- 暖纸色 `#F2ECDF` + 墨色 `#1D1A16` + 单一朱砂 `#AD4C2C`，不用深色玻璃拟态；
-- 展示字体 Instrument Serif（拉丁）+ Noto Serif SC（中文标题/正文），正文有 2.05 的行高与 760px 阅读宽度；
-- 版面用细线、编号 `01 / 02 / 03`、大留白和不对称 Hero，而不是卡片阴影堆叠；
-- 手记是真正的静态文章页（无 JS 也可读），资料库才需要 JS 交互；这样既有博客气质，也没有牺牲文件功能。
+- Windows 11 / Edge 原生 Fluent：`#F3F3F3` 浅色底、白色圆角卡片、`#0067C0` 蓝色强调，深色主题自动跟随系统；
+- 系统 Segoe UI Variable / Segoe UI + Microsoft YaHei UI，无 webfont；
+- 手记是独立静态文章页，文件库使用原生对话框、标准输入框与列表行；
+- 文案改成平实的第一人称说明，界面统一使用“手记 / 文件”，去掉模板化抒情句。
 
-没有复制任何参考项目的代码或字体文件（字体来自 Google Fonts 仓库，按 OFL 许可自托管）。
+没有复制任何参考项目的代码；当前版本也不使用任何第三方 webfont 或图标库。
 
 ---
 
@@ -192,5 +194,5 @@ DSH 侧用配置型 bundle 插入 `@deepseek-ai/dsh-mcp-client`。最小只读�
 - GitHub Releases 资产 API：<https://docs.github.com/en/rest/releases/assets>
 - GitHub REST 限流：<https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api>
 - Fine-grained PAT 权限：<https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens>
-- Google Fonts / Instrument Serif：<https://github.com/google/fonts/tree/main/ofl/instrumentserif>
-- Google Fonts / Noto Serif SC：<https://github.com/google/fonts/tree/main/ofl/notoserifsc>
+- Microsoft Fluent 2 设计体系：<https://fluent2.microsoft.design/>
+- Microsoft Edge：<https://www.microsoft.com/edge>

@@ -62,7 +62,7 @@
   - `script-src` 中的 `'unsafe-inline'` 是为了兼容 Cloudflare 在边缘自动注入的 Bot Detection 内联脚本（其含随机 ray/时间戳，哈希每次不同，无法用 hash 白名单）。本站第一方脚本全部是外部文件，JS 中不使用内联事件处理器，用户数据也不拼入脚本。**如果关闭 Cloudflare 的 Bot Fight Mode / JavaScript Detections，可以删掉 `'unsafe-inline'`，恢复更严格的脚本来源限制。**
   - `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy`；
   - 静态资源 7 天缓存；HTML 由默认策略重新验证；
-  - `/assets/*` 允许跨域读取（字体与 SRI 脚本需要）。
+  - `/assets/*` 允许跨域读取（SRI 脚本与字体文件需要；当前不使用自托管 webfont）。
 - 分享页与错误页由 Worker 直接返回，单独设置 CSP / `no-referrer` / `DENY`。
 - API 响应统一 `Cache-Control: no-store`。
 - 前端所有动态文本/属性用 `escapeHTML()`；文件列表与预览面板不再把文件名拼进内联事件处理器，而是用 `data-key` + 事件委托；`ICON_KINDS` 白名单限制图标 symbol 名称。
@@ -76,7 +76,7 @@
   - `jszip@3.10.1`、`docx-preview@0.3.3`、`xlsx@0.18.5`（jsDelivr，固定版本 + SRI + `crossorigin="anonymous"`）；
   - `pptx-preview@1.0.7`（esm.sh，动态 `import()`，**无法使用 SRI**）。
 - 若希望彻底消除第三方脚本风险：把这几份库自托管到 `public/assets/vendor/`，并更新 `preview.js` 的 URL 与 CSP 即可（本项目未采用，因为首屏已不加载它们且体积较大）。
-- 字体、图标、背景图全部自托管。
+- 字体使用系统 Segoe UI（不加载 webfont）；图标与背景图自托管。
 
 ## 3. 上线后必须做的事
 
