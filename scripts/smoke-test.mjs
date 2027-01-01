@@ -255,7 +255,8 @@ async function main() {
       ['/assets/app.js', 'text/javascript'],
       ['/assets/icons.svg', 'image/svg+xml'],
       ['/assets/og.jpg', 'image/jpeg'],
-      ['/assets/fonts/noto-serif-sc-600.woff2', 'font/woff2'],
+      ['/assets/favicon.svg', 'image/svg+xml'],
+      ['/assets/hero-960.webp', 'image/webp'],
       ['/missing-page', 'text/html'],
     ]) {
       const response = await fetch(`${BASE}${path}`);
