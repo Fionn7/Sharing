@@ -2,7 +2,7 @@ const ICON_KINDS = new Set([
   'file', 'pdf', 'word', 'excel', 'ppt', 'image', 'video', 'audio', 'archive', 'code', 'text',
   'arrow-right', 'arrow-left', 'arrow-up-right', 'arrow-up', 'chevron-right',
   'lock', 'unlock', 'search', 'upload', 'download', 'eye', 'trash', 'share', 'link',
-  'copy', 'check', 'x', 'plus', 'expand', 'collapse', 'external', 'rss', 'calendar', 'tag',
+  'copy', 'check', 'x', 'plus', 'expand', 'collapse', 'external', 'calendar', 'tag', 'cloud',
 ]);
 
 const state = {
@@ -67,7 +67,7 @@ function formatDate(iso) {
 
 function iconTag(kind, className = 'icon') {
   const safeKind = ICON_KINDS.has(kind) ? kind : 'file';
-  return `<svg class="${className}" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-${safeKind}"></use></svg>`;
+  return `<svg class="${className}" aria-hidden="true"><use href="/assets/icons.svg?v=7#i-${safeKind}"></use></svg>`;
 }
 
 function iconButton(action, file, label, icon, extra = '') {
@@ -176,10 +176,19 @@ function setAdminState(admin) {
     toggle.setAttribute('aria-label', state.admin ? '已登录，前往上传区' : '管理员登录');
     toggle.title = state.admin ? '管理' : '管理员登录';
     const use = toggle.querySelector('use');
-    if (use) use.setAttribute('href', state.admin ? '/assets/icons.svg?v=6#i-unlock' : '/assets/icons.svg?v=6#i-lock');
+    if (use) use.setAttribute('href', state.admin ? '/assets/icons.svg?v=7#i-unlock' : '/assets/icons.svg?v=7#i-lock');
   }
   const hint = $('#libraryHint');
   if (hint) hint.textContent = state.admin ? '已登录：可上传、分享或删除文件' : '点击文件预览，图标可下载';
+  syncDriveNote();
+}
+
+function syncDriveNote() {
+  const note = $('#drivePanelNote');
+  if (!note) return;
+  note.textContent = state.admin
+    ? '已登录，可以上传、分享或删除文件。'
+    : `登录后可以上传、分享或删除文件；单个文件最大 ${state.maxUploadMB} MB。`;
 }
 
 function openLoginDialog() {
@@ -234,15 +243,38 @@ function updateCounts() {
   const count = $('#fileCount');
   if (!count) return;
   const total = state.files.length;
+  const totalBytes = state.files.reduce((sum, file) => sum + (Number(file.size) || 0), 0);
   if (state.loading) {
     count.textContent = '正在加载…';
     return;
   }
   if (state.category === 'all' && !state.query.trim()) {
-    count.textContent = total > 0 ? `共 ${total} 个文件` : '还没有文件';
+    count.textContent = total > 0 ? `共 ${total} 个文件 · ${formatBytes(totalBytes)}` : '还没有文件';
   } else {
     count.textContent = `找到 ${state.filtered.length} 个 / 共 ${total} 个`;
   }
+}
+
+function updateDriveOverview(options = {}) {
+  const count = $('#driveFileCount');
+  const size = $('#driveFileSize');
+  const updated = $('#driveFileUpdated');
+  if (!count || !size || !updated) return;
+  if (options.error) {
+    count.textContent = '—';
+    size.textContent = '—';
+    updated.textContent = '—';
+    return;
+  }
+  const total = state.files.length;
+  const totalBytes = state.files.reduce((sum, file) => sum + (Number(file.size) || 0), 0);
+  let latest = '';
+  for (const file of state.files) {
+    if (file.uploadedAt && (!latest || file.uploadedAt > latest)) latest = file.uploadedAt;
+  }
+  count.textContent = String(total);
+  size.textContent = total > 0 ? formatBytes(totalBytes) : '0 B';
+  updated.textContent = latest ? formatDate(latest) : '—';
 }
 
 function announce(message) {
@@ -426,6 +458,17 @@ function applyFilters() {
   if (pane) pane.scrollTop = 0;
 }
 
+function setCategory(category, options = {}) {
+  state.category = category || 'all';
+  applyFilters();
+  if (options.scroll) {
+    const library = $('#library');
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    library?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+  }
+  if (options.announce) announce(options.announce);
+}
+
 function ensureHovercard() {
   if (hoverCard) return hoverCard;
   hoverCard = document.createElement('div');
@@ -493,6 +536,7 @@ async function loadFiles() {
   try {
     const payload = await apiJson('/api/files');
     state.files = Array.isArray(payload.files) ? payload.files : [];
+    updateDriveOverview();
     pruneRecentKeys();
     if (state.quickFile && !state.files.some((file) => file.key === state.quickFile.key)) {
       closeQuickPreview({ restoreFocus: false });
@@ -506,6 +550,7 @@ async function loadFiles() {
     state.loading = false;
     state.files = [];
     state.filtered = [];
+    updateDriveOverview({ error: true });
     if (state.quickFile) closeQuickPreview({ restoreFocus: false });
     if (state.previewFile) {
       state.previewReturnFile = null;
@@ -551,7 +596,7 @@ function updateFullscreenUi(dialog) {
   button.setAttribute('aria-label', fullscreen ? '退出全屏' : '全屏预览');
   button.title = fullscreen ? '退出全屏' : '全屏';
   const use = button.querySelector('use');
-  if (use) use.setAttribute('href', fullscreen ? '/assets/icons.svg?v=6#i-collapse' : '/assets/icons.svg?v=6#i-expand');
+  if (use) use.setAttribute('href', fullscreen ? '/assets/icons.svg?v=7#i-collapse' : '/assets/icons.svg?v=7#i-expand');
 }
 
 function previewLoadingMarkup() {
@@ -564,7 +609,7 @@ function previewLoadErrorMarkup(file) {
 
 function loadPreviewModule() {
   if (!previewModulePromise) {
-    previewModulePromise = import('./preview.js?v=6').catch((error) => {
+    previewModulePromise = import('./preview.js?v=7').catch((error) => {
       previewModulePromise = null;
       throw error;
     });
@@ -943,6 +988,10 @@ async function runUpload(file, ui) {
     ui.status.textContent = '上传完成';
     toast(`上传成功：${file.name}`, 'success');
     window.setTimeout(() => ui.item.remove(), 1800);
+    state.category = 'all';
+    state.query = '';
+    const search = $('#searchInput');
+    if (search) search.value = '';
     await loadFiles();
     return true;
   }
@@ -1004,6 +1053,18 @@ function bindEvents() {
     } else {
       openLoginDialog();
     }
+  });
+
+  $('#heroUploadBtn')?.addEventListener('click', () => {
+    if (state.admin) {
+      $('#fileInput')?.click();
+    } else {
+      openLoginDialog();
+    }
+  });
+
+  $('#heroRecentBtn')?.addEventListener('click', () => {
+    setCategory('recent', { scroll: true, announce: '已筛选最近使用的文件' });
   });
 
   $('#loginForm')?.addEventListener('submit', async (event) => {
@@ -1121,8 +1182,7 @@ function bindEvents() {
   $('#categoryFilters')?.addEventListener('click', (event) => {
     const button = event.target.closest('.filter');
     if (!button) return;
-    state.category = button.dataset.category || 'all';
-    applyFilters();
+    setCategory(button.dataset.category || 'all');
   });
 
   $('#searchInput')?.addEventListener('input', (event) => {
@@ -1187,6 +1247,14 @@ function bindEvents() {
   window.addEventListener('scroll', cancelHover, { passive: true });
   window.addEventListener('resize', cancelHover);
   document.addEventListener('keydown', (event) => {
+    if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      const target = event.target;
+      if (target instanceof HTMLElement && target.matches('input, textarea, select, [contenteditable="true"]')) return;
+      if (document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      $('#searchInput')?.focus();
+      return;
+    }
     if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
     const target = event.target;
     if (target instanceof HTMLElement && target.matches('input, textarea, select, [contenteditable="true"]')) return;

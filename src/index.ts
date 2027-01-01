@@ -192,7 +192,7 @@ function htmlError(status: number, title: string, message: string): Response {
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f3f3">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#202020">
 <title>${escapeHtml(title)} · Sharing</title>
-<link rel="stylesheet" href="/assets/styles.css?v=6">
+<link rel="stylesheet" href="/assets/styles.css?v=7">
 </head>
 <body class="error-page">
 <main class="error-card">
@@ -774,6 +774,14 @@ export default {
       if (pathname === '/api/logout' && method === 'POST') return handleLogout(request, env);
 
       if (pathname === '/api/files' && method === 'GET') return handleGetFiles(request, env);
+
+      // The notes section has been retired. Keep old links useful instead of
+      // dropping visitors on a 404 page.
+      const legacyNoteUrl = pathname === '/notes' || pathname.startsWith('/notes/');
+      if ((legacyNoteUrl || pathname === '/feed.xml') && (method === 'GET' || method === 'HEAD')) {
+        const target = new URL(legacyNoteUrl ? '/#library' : '/', url);
+        return Response.redirect(target.toString(), 301);
+      }
 
       if (pathname === '/api/upload' && method === 'POST') {
         if (!(await isAdmin(request, env))) return json({ ok: false, code: 'UNAUTHORIZED', message: '请先登录管理员账号。' }, 401);

@@ -1,17 +1,17 @@
 # Sharing
 
-> 笔记与文件。
+> 个人网盘。
 
-`Sharing` 是一个**个人博客 + 文件库**：手记是静态生成的，文件通过 Cloudflare R2 存储，并由同一个 Worker 提供上传、下载、在线预览、限时分享和后台管理。
+`Sharing` 是一个**个人网盘**：文件通过 Cloudflare R2 存储，由同一个 Worker 提供上传、下载、在线预览、限时分享和后台管理。首页只做一件事：把文件放好、找得到。
 
 - 线上地址：<https://fionn7sharing.site>
-- 界面：Windows 11 / Edge 原生 Fluent 风格，系统 Segoe UI 字体、浅色/深色自动适配、克制的蓝色强调；文件区支持桌面右侧速览、列表/网格与最近使用
+- 界面：Windows 11 / Edge 原生 Fluent 风格，系统 Segoe UI 字体、浅色/深色自动适配、克制的蓝色强调；首页有空间概览、上传入口，文件区支持桌面右侧速览、列表/网格与最近使用
 - 运行方式：Cloudflare Workers + Workers Static Assets + R2
 - 运行时不再依赖 GitHub Releases / Contents 存文件
 
 ![Sharing 首页](docs/images/home.jpg)
 
-<p align="center"><sub>首页：系统字体、白色圆角卡片、蓝色强调；手记在线可读，文件在下方可预览/下载。</sub></p>
+<p align="center"><sub>首页：空间概览 + 上传 / 最近使用入口 + 文件工作区；系统字体、白色圆角卡片、蓝色强调。</sub></p>
 
 ---
 
@@ -20,12 +20,13 @@
 | 方面 | 之前 | 现在 |
 | --- | --- | --- |
 | 文件存储 | GitHub Releases / Contents | Cloudflare R2（私有桶 + Worker 代理） |
-| 页面 | 深色玻璃拟态，单页文件工具 | Windows 11 / Edge 原生 Fluent 风格的个人博客，手记独立成页 |
+| 页面 | 深色玻璃拟态，单页文件工具 | Windows 11 / Edge 原生 Fluent 风格的个人网盘：空间概览 + 文件工作区 + 关于 |
+| 手记 | 手写/静态博客、RSS、独立文章页 | 已移除；旧 `/notes/*` 与 `/feed.xml` 301 跳转到网盘首页 |
 | 文件预览 | PDF 用 iframe；Office 库从 jsDelivr / esm.sh 加载；Excel 工作表纵向堆叠 | PDF.js 自托管查看器；Office 库全部本地化；Excel 工作表标签、代码高亮、图片缩放、PDF 密码提示 |
 | 文件工作区 | 单一列表，点文件只能开全屏弹窗 | 桌面右侧速览（列表保留在旁）、列表/网格切换、最近使用筛选、悬停元数据卡；窄屏与移动端仍用全屏预览 |
 | 字体与图标 | Tailwind CDN、Font Awesome CDN、运行时生成 CSS | 自托管 CSS + 系统 Segoe UI 字体 + 内联 SVG 图标（无 webfont） |
-| 首页体积 | 约 960 KB、首屏加载 Excel/Word/PPT 解析库 | 首屏约 173 KiB（生产；本地约 151 KiB，无 webfont），预览库仅在打开对应文件时加载 |
-| 文案 | 偏抒情的模板化文案与示例手记 | 平实、具体的第一人称说明；界面统一使用“手记 / 文件” |
+| 首页体积 | 约 960 KB、首屏加载 Excel/Word/PPT 解析库 | 首屏约 70 KiB（生产；本地约 47.8 KiB），无 webfont、无首屏大图；预览库仅在打开对应文件时加载 |
+| 文案 | 偏抒情的模板化文案与示例手记 | 平实、具体的第一人称说明；界面统一使用“文件”，不再出现“手记 / 资料库” |
 | 后台 | 无鉴权，任何人可上传/删除/生成链接 | 管理员密码 + HttpOnly 签名 Cookie；写操作同源校验 |
 | 调试接口 | `/api/debug` 暴露 Token 前缀 | 已移除 |
 | 分享链接 | 默认密钥硬编码、签名可能含 `-` 导致失效 | 必须配置 `SHARE_SECRET`；新格式签名稳定 |
@@ -43,29 +44,25 @@
 ├─ public/                     # Workers Static Assets（直接对外提供）
 │  ├─ index.html               # 构建生成
 │  ├─ 404.html                 # 构建生成
-│  ├─ notes/<slug>/index.html  # 构建生成的手记页面
-│  ├─ feed.xml / sitemap.xml / robots.txt  # 构建生成
+│  ├─ sitemap.xml / robots.txt # 构建生成
 │  ├─ _headers                 # 静态资源安全头 / 缓存策略
 │  └─ assets/
 │     ├─ styles.css            # 手写设计系统（无 Tailwind 运行时）
-│     ├─ app.js                # 首页：文件工作区（速览/网格/最近）、预览、登录、上传、分享
+│     ├─ app.js                # 首页：空间概览、文件工作区（速览/网格/最近）、预览、登录、上传、分享
 │     ├─ preview.js            # 供首页与分享页共用的预览渲染器
 │     ├─ share.js              # 分享页渲染入口
 │     ├─ vendor/               # 按版本自托管的预览库（PDF.js、Office、highlight.js 等）
 │     ├─ icons.svg             # 自定义 SVG 图标精灵
-│     ├─ hero-960.webp / hero-1440.webp
-│     ├─ og.jpg / favicon.svg / apple-touch-icon.png
+│     └─ og.jpg / favicon.svg / apple-touch-icon.png
 ├─ src/
 │  ├─ index.ts                 # Worker：R2 文件 API、鉴权、分享、预览/下载
 │  ├─ index.template.html      # 首页模板
-│  ├─ note.template.html       # 手记模板
 │  ├─ 404.template.html
-│  ├─ share.template.html      # 动态分享页模板（Worker 运行时填充）
-│  └─ content/notes/*.md       # 手记 Markdown + front matter
+│  └─ share.template.html      # 动态分享页模板（Worker 运行时填充）
 ├─ scripts/
-│  ├─ build.mjs                # 生成首页、手记、RSS、sitemap、robots
+│  ├─ build.mjs                # 生成首页、404、sitemap、robots（并清理旧手记产物）
 │  ├─ copy-vendor.mjs          # 复制/打包预览库到 public/assets/vendor
-│  ├─ smoke-test.mjs           # API 端到端冒烟测试（22 项）
+│  ├─ smoke-test.mjs           # API 端到端冒烟测试（23 项）
 │  └─ migrate-github-to-r2.mjs # 旧 GitHub 文件 → R2 的一次性迁移脚本
 ├─ docs/
 │  ├─ DESIGN.md
@@ -102,13 +99,13 @@ MAX_UPLOAD_MB=100
 其他命令：
 
 ```powershell
-npm run build       # 重新生成 public/ 下的 HTML / RSS / sitemap / robots
+npm run build       # 重新生成 public/ 下的首页、404、sitemap、robots
 npm run vendor      # 只重新复制/打包预览库；build 与 deploy 已自动执行
 npm run typecheck   # TypeScript 检查
 npm run test:api    # 需要先启动 npm run dev；默认使用 .dev.vars 里的管理员密码
 ```
 
-`npm run test:api` 覆盖：健康检查、匿名越权（上传/删除/分享/跨站请求）、登录、R2 上传与元数据、列表、文本预览、Range、下载/HEAD、416、分享页、篡改签名、非预览类型、路径穿越、删除与登出、静态资源与安全头。
+`npm run test:api` 覆盖：健康检查、匿名越权（上传/删除/分享/跨站请求）、登录、R2 上传与元数据、列表、文本预览、Range、下载/HEAD、416、分享页、篡改签名、非预览类型、路径穿越、删除与登出、旧手记与 RSS 地址跳转、静态资源与安全头。
 
 > 该测试默认站点处于 `LIBRARY_PUBLIC = "true"`（公开文件库）模式；切到私有模式后，请使用 `scripts/smoke-test.mjs` 中的管理员 Cookie 逻辑，或参考 `docs/SECURITY.md` 的私有模式验收项。
 
@@ -156,38 +153,13 @@ npm run test:api
 
 ## 5. 日常使用与管理
 
-### 手记
+### 我的文件
 
-在 `src/content/notes/` 新增一个 Markdown 文件，例如 `2027-02-14.md`：
-
-```markdown
----
-title: 标题
-date: 2027-02-14
-summary: 首页卡片上的一两句话摘要。
-tags:
-  - 手记
-  - 标签
----
-
-正文……
-```
-
-然后：
-
-```powershell
-npm run build
-npm run deploy
-```
-
-构建时会自动生成首页卡片、独立文章页、RSS、sitemap，并按日期排序。手记编号按时间递增：较早的文章是 `No. 01`，最新的一篇编号最大。
-
-> `public/notes/<slug>/` 是构建产物；增删文章后重新构建即可。文章 slug 默认取文件名，也可以用 front matter 的 `slug` 指定。
-
-### 文件库
-
-- 访客：列表或网格浏览、搜索、按类型筛选、“最近”筛选、悬停看元数据、预览、下载。
+- 空间概览：首页右上角实时显示文件数、占用空间和最近更新日期；文件列表状态栏也会显示总大小。
+- 访客：列表或网格浏览、搜索、按类型筛选、“最近”筛选、悬停看元数据、预览、下载。按 `/` 可以直接聚焦搜索框。
+- 上传入口：首页“上传文件”按钮，访客点击会先弹出管理员登录；登录后直接打开文件选择器。管理员面板里仍支持一次选择或拖拽多个文件。
 - 桌面（≥1080px）：点击文件在右侧打开速览，左侧列表保留并高亮当前文件；速览可放大到全屏，关闭全屏后回到同一文件的速览。按 Esc 先关闭速览。
+- “最近使用”按钮会直接切到“最近”筛选并滚动到文件区。
 - 视图切换：列表 / 网格两种方式，选择会记在浏览器里；网格里图片显示缩略图，其他类型显示配色封面与扩展名。
 - 最近使用：打开预览或下载会记录到“最近”，最多保留 12 个；清除站点数据即可重置。
 - 窄屏与移动端：速览栏不显示，点文件仍打开全屏预览，网格自动减为两列。
@@ -221,13 +193,13 @@ npm run deploy
 LIBRARY_PUBLIC = "true"
 ```
 
-- `"true"`（默认）：文件对访客公开可读；上传、删除、分享仍需管理员登录。适合博客形态。
-- `"false"`：列表、下载、预览都要求管理员 Cookie 或有效的分享链接；分享链接依然可给外部使用。适合纯私人云盘。
+- `"true"`（默认）：文件对访客公开可读；上传、删除、分享仍需管理员登录。适合把文件分享给朋友或公开访问。
+- `"false"`：列表、下载、预览都要求管理员 Cookie 或有效的分享链接；分享链接依然可给外部使用。适合只给自己用的私人网盘。
 
 ### 修改站点标题/文案/配色
 
 - 首页与关于文案：`src/index.template.html`
-- 手记页结构：`src/note.template.html`
+- 空间概览与“上传 / 最近使用”按钮：`src/index.template.html` 与 `public/assets/app.js` 的 `updateDriveOverview` / `bindEvents`
 - 颜色、字体、圆角、排版：`public/assets/styles.css` 顶部的 `:root` 变量与各区块
 - 站点域名 / OG 文案：搜索 `fionn7sharing.site`（模板与构建脚本）
 - 图标：`public/assets/icons.svg`
@@ -357,8 +329,8 @@ DSH 有一个官方可选插件「Change requests & worktrees / 变更请求与 
 - 登录接口只有 350 ms 失败延迟；建议在 Cloudflare Dashboard 为 `/api/login` 配 Rate Limiting 规则，或启用 Cloudflare Access / Turnstile。
 - 字体使用系统 Segoe UI / Microsoft YaHei，不下载 webfont；在非 Windows 系统会回退到 system-ui，视觉细节会略有不同。
 - 速览是桌面布局（≥1080px）；更窄的窗口会回退到全屏预览。悬停元数据卡只在有鼠标的设备上出现，触屏用点击预览即可。
-- 背景照片来自南京师范大学官网，已压缩并自托管；正式对外发布前请确认图片使用许可，或替换成你自己的照片（替换 `public/assets/hero-*.webp`、`og.jpg` 即可）。
-- RSS 只输出摘要；如需全文 RSS 可扩展 `scripts/build.mjs`。
+- 手记板块已移除，不再生成文章页和 RSS；旧 `/notes/*`、`/notes` 会 301 到 `/#library`，`/feed.xml` 会 301 到首页。
+- Open Graph 分享图 `public/assets/og.jpg` 右侧仍使用一张校园照片（来自南京师范大学官网）；正式对外发布前请确认图片使用许可，或替换成自己的图片并重新生成 `og.jpg`（脚本：`site-audit/make_fluent_assets.py`）。
 - 旧的 `.github/workflows/upload-pdf.yml`、`backup.ps1`、`sync.ps1` 是上一版的遗留文件；不参与新站点运行，可自行删除或按需保留。
 
 ---
@@ -371,4 +343,4 @@ DSH 有一个官方可选插件「Change requests & worktrees / 变更请求与 
 - 调研过程中参考过的博客与文件分享项目见 [docs/RESEARCH.md](docs/RESEARCH.md)；旧的纸张/衬线方案已弃用。
 - R2 与 Workers 文档、社区项目见 [docs/RESEARCH.md](docs/RESEARCH.md)。
 
-> Sharing 是一个笔记与文件并存的个人站点，界面尽量保持简单。
+> Sharing 是一个个人网盘，界面尽量保持简单。

@@ -2,13 +2,13 @@ name = "sharing"
 compatibility_date = "2026-06-05"
 main = "src/index.ts"
 
-# 静态站点（首页、手记、样式、脚本、图片）由 Workers Static Assets 直接提供
+# 静态站点外壳（首页、404、样式、脚本、图片）由 Workers Static Assets 直接提供
 [assets]
 directory = "./public"
 not_found_handling = "404-page"
 # These routes must always reach the Worker first, even for browser navigations
 # (e.g. opening a share link or an iframe PDF preview).
-run_worker_first = ["/api/*", "/download/*", "/preview/*", "/s/*"]
+run_worker_first = ["/api/*", "/download/*", "/preview/*", "/s/*", "/notes", "/notes/*", "/feed.xml"]
 
 # Cloudflare R2：所有上传的文件都保存在这个桶里
 # 创建命令：npx wrangler r2 bucket create sharing-files

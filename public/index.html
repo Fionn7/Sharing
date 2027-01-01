@@ -6,25 +6,23 @@
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f3f3">
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#202020">
-  <title>Sharing · 笔记与文件</title>
-  <meta name="description" content="Sharing 是 Fionn7 的笔记与文件存放处。这里有手记、课件、文档、图片和其他文件，可以在线预览或下载。">
+  <title>Sharing · 个人网盘</title>
+  <meta name="description" content="Sharing 是 Fionn7 的个人网盘，存放课件、文档、图片和其他文件，可以在线预览或下载。">
   <meta name="author" content="Fionn7">
   <link rel="canonical" href="https://fionn7sharing.site/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Sharing">
-  <meta property="og:title" content="Sharing · 笔记与文件">
-  <meta property="og:description" content="笔记、课件、文档和其他文件。可以在线预览，也可以下载。">
+  <meta property="og:title" content="Sharing · 个人网盘">
+  <meta property="og:description" content="课件、文档、图片和其他文件，可以在线看，也可以下载。">
   <meta property="og:url" content="https://fionn7sharing.site/">
-  <meta property="og:image" content="https://fionn7sharing.site/assets/og.jpg?v=6">
+  <meta property="og:image" content="https://fionn7sharing.site/assets/og.jpg?v=7">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Sharing · 笔记与文件">
-  <meta name="twitter:description" content="笔记与文件。">
-  <meta name="twitter:image" content="https://fionn7sharing.site/assets/og.jpg?v=6">
-  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
-  <link rel="alternate" type="application/rss+xml" title="Sharing 手记" href="/feed.xml">
-  <link rel="preload" href="/assets/hero-960.webp" as="image" type="image/webp">
-  <link rel="stylesheet" href="/assets/styles.css?v=6">
+  <meta name="twitter:title" content="Sharing · 个人网盘">
+  <meta name="twitter:description" content="个人网盘：文件可以在线预览或下载。">
+  <meta name="twitter:image" content="https://fionn7sharing.site/assets/og.jpg?v=7">
+  <link rel="icon" href="/assets/favicon.svg?v=7" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=7">
+  <link rel="stylesheet" href="/assets/styles.css?v=7">
 </head>
 <body class="home-page" data-max-upload-mb="100">
   <a class="skip-link" href="#main">跳到正文</a>
@@ -33,12 +31,11 @@
     <div class="frame header-inner">
       <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">S</span><span>Sharing</span></a>
       <nav class="site-nav" aria-label="主导航">
-        <a href="#notes">手记</a>
         <a href="#library">文件</a>
         <a href="#about">关于</a>
       </nav>
       <button class="icon-button header-admin" id="adminToggle" type="button" aria-label="管理员登录" title="管理员登录" aria-haspopup="dialog">
-        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-lock"></use></svg>
+        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=7#i-lock"></use></svg>
       </button>
     </div>
   </header>
@@ -47,77 +44,42 @@
     <section class="hero" aria-labelledby="site-title">
       <div class="frame hero-grid">
         <div class="hero-copy">
-          <p class="hero-kicker">Fionn7 · 笔记与文件</p>
+          <p class="hero-kicker">Fionn7 · 个人网盘</p>
           <h1 class="hero-title" id="site-title">Sharing</h1>
-          <p class="hero-lead">笔记和文件，都放在这里。</p>
-          <p class="hero-intro">平时写的东西、整理好的文件，都放上来。可以直接看，也可以下载。</p>
+          <p class="hero-lead">我的文件，都放在这里。</p>
+          <p class="hero-intro">课件、文档、图片和其他文件。可以直接看，也可以下载；登录后可以上传、分享和删除。</p>
           <div class="hero-actions">
-            <a class="btn btn-accent" href="#notes">看手记</a>
-            <a class="btn btn-quiet" href="#library">看文件</a>
+            <button class="btn btn-accent" id="heroUploadBtn" type="button">
+              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=7#i-upload"></use></svg> 上传文件
+            </button>
+            <button class="btn btn-quiet" id="heroRecentBtn" type="button">最近使用</button>
           </div>
         </div>
 
-        <figure class="hero-figure">
-          <img src="/assets/hero-960.webp"
-               srcset="/assets/hero-960.webp 960w, /assets/hero-1440.webp 1440w"
-               sizes="(max-width: 900px) 92vw, 42vw"
-               width="960" height="480"
-               alt="校园里的四季风景"
-               fetchpriority="high" decoding="async">
-          <figcaption>校园里的四季</figcaption>
-        </figure>
-      </div>
-    </section>
-
-    <section class="section" id="notes" aria-labelledby="notes-title">
-      <div class="frame">
-        <header class="section-head">
-          <div>
-            <h2 id="notes-title">手记</h2>
-            <p class="section-desc">写得不勤，想到什么写什么。</p>
+        <aside class="drive-panel" aria-label="空间概览">
+          <div class="drive-panel-head">
+            <span class="drive-panel-icon" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg?v=7#i-cloud"></use></svg></span>
+            <div>
+              <strong>空间概览</strong>
+              <span class="drive-panel-sub">文件保存在 Cloudflare R2</span>
+            </div>
           </div>
-        </header>
-        <div class="notes-grid">
-          <article class="note-card">
-            <a class="note-card-link" href="/notes/why-sharing/">
-              <div class="note-card-top">
-                <time datetime="2027-01-01">2027.01.01</time>
-              </div>
-              <h3>为什么叫 Sharing</h3>
-              <p>起名字的时候没想太多，Sharing 够直白，就先用了。</p>
-              <div class="note-card-bottom">
-                <span class="note-tags"><span class="note-tag">#手记</span></span>
-                <span class="note-card-arrow" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg?v=6#i-arrow-right"></use></svg></span>
-              </div>
-            </a>
-          </article>
-          <article class="note-card">
-            <a class="note-card-link" href="/notes/a-place-for-files/">
-              <div class="note-card-top">
-                <time datetime="2026-12-20">2026.12.20</time>
-              </div>
-              <h3>整理资料的一点习惯</h3>
-              <p>课件、论文和软件安装包，现在都放在这里。按类型分好，找起来省事。</p>
-              <div class="note-card-bottom">
-                <span class="note-tags"><span class="note-tag">#整理</span></span>
-                <span class="note-card-arrow" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg?v=6#i-arrow-right"></use></svg></span>
-              </div>
-            </a>
-          </article>
-          <article class="note-card">
-            <a class="note-card-link" href="/notes/small-things/">
-              <div class="note-card-top">
-                <time datetime="2026-12-06">2026.12.06</time>
-              </div>
-              <h3>最近在用的几样东西</h3>
-              <p>最近把常用的工具和资料重新过了一遍，顺手记一下。</p>
-              <div class="note-card-bottom">
-                <span class="note-tags"><span class="note-tag">#日常</span></span>
-                <span class="note-card-arrow" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg?v=6#i-arrow-right"></use></svg></span>
-              </div>
-            </a>
-          </article>
-        </div>
+          <dl class="drive-stats">
+            <div>
+              <dt>文件</dt>
+              <dd id="driveFileCount">—</dd>
+            </div>
+            <div>
+              <dt>占用空间</dt>
+              <dd id="driveFileSize">—</dd>
+            </div>
+            <div>
+              <dt>最近更新</dt>
+              <dd id="driveFileUpdated">—</dd>
+            </div>
+          </dl>
+          <p class="drive-panel-note" id="drivePanelNote">登录后可以上传、分享或删除文件。</p>
+        </aside>
       </div>
     </section>
 
@@ -125,7 +87,7 @@
       <div class="frame">
         <header class="section-head">
           <div>
-            <h2 id="library-title">文件</h2>
+            <h2 id="library-title">我的文件</h2>
             <p class="section-desc">课件、文档、图片和其他文件。能直接看的在线看，不能看的就下载。</p>
           </div>
         </header>
@@ -133,8 +95,8 @@
         <div class="library">
           <div class="library-toolbar">
             <label class="search-field" for="searchInput">
-              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-search"></use></svg>
-              <input id="searchInput" type="search" placeholder="搜索文件名或类型…" autocomplete="off" enterkeyhint="search">
+              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=7#i-search"></use></svg>
+              <input id="searchInput" type="search" placeholder="搜索文件名或类型…" autocomplete="off" enterkeyhint="search" aria-keyshortcuts="/" title="按 / 聚焦搜索">
             </label>
             <div class="toolbar-actions">
               <div class="filter-row" id="categoryFilters" role="group" aria-label="筛选文件">
@@ -149,10 +111,10 @@
               </div>
               <div class="view-switch" id="viewSwitch" role="group" aria-label="显示方式">
                 <button type="button" class="view-toggle is-active" data-view="list" aria-pressed="true" aria-label="列表视图" title="列表视图">
-                  <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-list"></use></svg>
+                  <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=7#i-list"></use></svg>
                 </button>
                 <button type="button" class="view-toggle" data-view="grid" aria-pressed="false" aria-label="网格视图" title="网格视图">
-                  <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-grid"></use></svg>
+                  <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=7#i-grid"></use></svg>
                 </button>
               </div>
             </div>
@@ -167,7 +129,7 @@
             <div class="file-pane" id="filePane">
               <div id="fileList" class="file-list" role="list" aria-live="polite" aria-busy="true"></div>
               <div id="emptyState" class="empty-state" hidden>
-                <svg class="icon icon-xl" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-file"></use></svg>
+                <svg class="icon icon-xl" aria-hidden="true"><use href="/assets/icons.svg?v=7#i-file"></use></svg>
                 <p class="empty-title">暂无文件</p>
                 <p class="empty-text" id="emptyText">还没有上传文件。</p>
               </div>
@@ -177,7 +139,7 @@
               <div class="quick-view-shell">
                 <header class="quick-view-head">
                   <div class="quick-view-heading">
-                    <span class="file-icon file-icon--large" id="quickIcon" data-kind="file"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-file"></use></svg></span>
+                    <span class="file-icon file-icon--large" id="quickIcon" data-kind="file"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=7#i-file"></use></svg></span>
                     <div class="quick-view-titles">
                       <h3 id="quickTitle">快速预览</h3>
                       <p id="quickMeta">—</p>
@@ -185,10 +147,10 @@
                   </div>
                   <div class="preview-tools">
                     <button type="button" class="icon-button" id="quickFullscreenBtn" aria-label="全屏预览" title="全屏">
-                      <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-expand"></use></svg>
+                      <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=7#i-expand"></use></svg>
                     </button>
                     <button type="button" class="icon-button" id="quickCloseBtn" aria-label="关闭快速预览" title="关闭">
-                      <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-x"></use></svg>
+                      <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=7#i-x"></use></svg>
                     </button>
                   </div>
                 </header>
@@ -196,7 +158,7 @@
                 <footer class="quick-view-foot">
                   <span class="quick-view-note" aria-hidden="true">按 Esc 关闭</span>
                   <a class="btn btn-accent btn-small" id="quickDownload" href="#" download>
-                    <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-download"></use></svg> 下载文件
+                    <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=7#i-download"></use></svg> 下载文件
                   </a>
                 </footer>
               </div>
@@ -207,12 +169,12 @@
 
         <div class="admin-panel" id="adminPanel" hidden>
           <div class="admin-bar">
-            <span class="admin-badge"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-unlock"></use></svg> 已登录</span>
+            <span class="admin-badge"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=7#i-unlock"></use></svg> 已登录</span>
             <p>添加、分享或删除文件；访客可以直接预览和下载。</p>
             <button type="button" class="btn btn-quiet btn-small" id="logoutBtn">退出登录</button>
           </div>
           <div class="upload-area" id="uploadArea" role="button" tabindex="0" aria-label="选择或拖拽文件上传">
-            <svg class="icon icon-lg" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-upload"></use></svg>
+            <svg class="icon icon-lg" aria-hidden="true"><use href="/assets/icons.svg?v=7#i-upload"></use></svg>
             <div>
               <strong>把文件拖到这里</strong>
               <span>或点击选择 · 可一次选多个 · 单个最大 100 MB</span>
@@ -229,32 +191,32 @@
         <header class="section-head">
           <div>
             <h2>关于</h2>
-            <p class="section-desc">关于这个站，以及怎么联系我。</p>
+            <p class="section-desc">关于这个网盘，以及怎么联系我。</p>
           </div>
         </header>
 
         <div class="about-grid">
           <div class="about-statement">
             <h2 id="about-title">关于 Sharing</h2>
-            <p>Sharing 是我自己用的一个站点，放写下来的东西和整理好的文件。页面做得比较素，主要图个方便。</p>
-            <p>如果发现链接失效或者文件不对，可以在 GitHub 上告诉我。</p>
+            <p>Sharing 是我自己用的个人网盘。课件、文档、图片和其他文件都放在这里，平时直接打开看，需要时下载。</p>
+            <p>页面做得比较素，主要图个方便。如果发现链接失效或者文件不对，可以在 GitHub 上告诉我。</p>
           </div>
           <dl class="about-facts">
             <div>
               <dt>这里有什么</dt>
-              <dd>笔记、课件、文档、图片和其他文件。</dd>
+              <dd>课件、文档、图片和其他文件。</dd>
             </div>
             <div>
               <dt>怎么找到我</dt>
-              <dd><a class="inline-link" href="https://github.com/Fionn7" target="_blank" rel="noopener noreferrer">GitHub <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-arrow-up-right"></use></svg></a></dd>
+              <dd><a class="inline-link" href="https://github.com/Fionn7" target="_blank" rel="noopener noreferrer">GitHub <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=7#i-arrow-up-right"></use></svg></a></dd>
             </div>
             <div>
-              <dt>订阅</dt>
-              <dd><a class="inline-link" href="/feed.xml">RSS <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-rss"></use></svg></a></dd>
+              <dt>存储</dt>
+              <dd>文件存在 Cloudflare R2，页面和下载由同一个 Worker 提供。</dd>
             </div>
             <div>
               <dt>关于文件</dt>
-              <dd>文件可以直接预览和下载。上传、删除和生成分享链接仅管理员可用。</dd>
+              <dd>访客可以直接预览和下载；上传、删除和生成分享链接仅管理员可用。</dd>
             </div>
           </dl>
         </div>
@@ -268,10 +230,8 @@
         <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">S</span><span>Sharing</span></a>
       </div>
       <nav class="footer-links" aria-label="页脚导航">
-        <a href="#notes">手记</a>
         <a href="#library">文件</a>
         <a href="#about">关于</a>
-        <a href="/feed.xml">RSS</a>
         <a href="#top">回到顶部</a>
       </nav>
       <p class="footer-copy">© 2027 Sharing</p>
@@ -281,7 +241,7 @@
   <dialog id="loginDialog" class="modal modal--login" aria-labelledby="loginTitle">
     <form id="loginForm" class="modal-card" novalidate>
       <button type="button" class="modal-close" data-close-dialog aria-label="关闭登录窗口">
-        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-x"></use></svg>
+        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=7#i-x"></use></svg>
       </button>
       <h2 id="loginTitle">管理员登录</h2>
       <p class="modal-lead">登录后可以上传、删除和分享文件。浏览和下载不需要登录。</p>
@@ -295,7 +255,7 @@
   <dialog id="shareDialog" class="modal modal--share" aria-labelledby="shareTitle">
     <div class="modal-card">
       <button type="button" class="modal-close" data-close-dialog aria-label="关闭分享窗口">
-        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-x"></use></svg>
+        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=7#i-x"></use></svg>
       </button>
       <h2 id="shareTitle">分享文件</h2>
       <p class="modal-lead" id="shareFileName">—</p>
@@ -314,7 +274,7 @@
         <div class="input-row">
           <input class="text-input" id="shareUrlInput" type="text" readonly>
           <button type="button" class="btn btn-ink btn-small" id="copyShareBtn">
-            <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-copy"></use></svg> 复制
+            <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=7#i-copy"></use></svg> 复制
           </button>
         </div>
         <p class="form-note" id="shareExpireInfo"></p>
@@ -326,7 +286,7 @@
     <div class="preview-shell" id="previewShell">
       <header class="preview-head">
         <div class="preview-heading">
-          <span class="file-icon" id="previewIcon"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-file"></use></svg></span>
+          <span class="file-icon" id="previewIcon"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=7#i-file"></use></svg></span>
           <div class="preview-titles">
             <h2 id="previewTitle">文件预览</h2>
             <p id="previewMeta">—</p>
@@ -334,17 +294,17 @@
         </div>
         <div class="preview-tools">
           <button type="button" class="icon-button" id="previewFullscreenBtn" aria-label="全屏预览" title="全屏">
-            <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-expand"></use></svg>
+            <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=7#i-expand"></use></svg>
           </button>
           <button type="button" class="icon-button" id="previewCloseBtn" aria-label="关闭预览" title="关闭">
-            <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-x"></use></svg>
+            <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=7#i-x"></use></svg>
           </button>
         </div>
       </header>
       <div class="preview-body" id="previewBody"></div>
       <footer class="preview-foot">
         <a class="btn btn-accent" id="previewDownload" href="#" download>
-          <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#i-download"></use></svg> 下载文件
+          <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=7#i-download"></use></svg> 下载文件
         </a>
         <button class="btn btn-quiet" type="button" id="previewCloseFoot">关闭</button>
       </footer>
@@ -352,6 +312,6 @@
   </dialog>
 
   <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="false"></div>
-  <script type="module" src="/assets/app.js?v=6"></script>
+  <script type="module" src="/assets/app.js?v=7"></script>
 </body>
 </html>

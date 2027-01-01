@@ -61,7 +61,8 @@
   - CSP：`script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com`，`connect-src 'self' https://cloudflareinsights.com https://static.cloudflareinsights.com`，`font-src 'self' data: blob:`，`worker-src 'self' blob:`，`frame-ancestors 'none'`，`object-src 'none'`，`base-uri 'self'`，`form-action 'self'`；已移除 jsDelivr 与 esm.sh；
   - `script-src` 中的 `'unsafe-inline'` 是为了兼容 Cloudflare 在边缘自动注入的 Bot Detection 内联脚本（其含随机 ray/时间戳，哈希每次不同，无法用 hash 白名单）。本站第一方脚本全部是外部文件，JS 中不使用内联事件处理器，用户数据也不拼入脚本。**如果关闭 Cloudflare 的 Bot Fight Mode / JavaScript Detections，可以删掉 `'unsafe-inline'`，恢复更严格的脚本来源限制。**
   - `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy`；
-  - 静态资源 7 天缓存，CSS/JS 通过 `?v=` 版本号更新，第三方库按版本号分目录；HTML 由默认策略重新验证；
+- 静态资源 7 天缓存，CSS/JS 通过 `?v=` 版本号更新，第三方库按版本号分目录；HTML 由默认策略重新验证；
+- 手记页面与 RSS 已移除，`/notes`、`/notes/*`、`/feed.xml` 只通过 Worker 返回 301 跳转，不再提供旧文章 HTML；相关路径已加入 `wrangler.toml` 的 `run_worker_first`，避免被静态 404 页面接管；
   - `/assets/*` 不再设置 `Access-Control-Allow-Origin: *`；字体使用系统 Segoe UI，不加载 webfont。
 - 分享页与错误页由 Worker 直接返回，单独设置 CSP / `no-referrer` / `DENY`。
 - API 响应统一 `Cache-Control: no-store`。

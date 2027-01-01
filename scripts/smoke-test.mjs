@@ -245,18 +245,24 @@ async function main() {
     assert.equal(data.admin, false);
   });
 
-  await check('static pages, feed and assets are served with security headers', async () => {
+  await check('retired notes URLs redirect to the cloud drive', async () => {
+    for (const [path, expected] of [['/notes/why-sharing/', '/#library'], ['/notes', '/#library'], ['/feed.xml', '/']]) {
+      const response = await fetch(`${BASE}${path}`, { redirect: 'manual' });
+      assert.equal(response.status, 301, `${path} -> ${response.status}`);
+      const location = new URL(response.headers.get('location') || '', BASE);
+      assert.equal(`${location.pathname}${location.hash}`, expected, `${path} redirected to ${location.pathname}${location.hash}`);
+    }
+  });
+
+  await check('static pages and assets are served with security headers', async () => {
     for (const [path, expected] of [
       ['/', 'text/html'],
-      ['/notes/why-sharing/', 'text/html'],
-      ['/feed.xml', 'application/xml'],
       ['/robots.txt', 'text/plain'],
       ['/assets/styles.css', 'text/css'],
       ['/assets/app.js', 'text/javascript'],
       ['/assets/icons.svg', 'image/svg+xml'],
       ['/assets/og.jpg', 'image/jpeg'],
       ['/assets/favicon.svg', 'image/svg+xml'],
-      ['/assets/hero-960.webp', 'image/webp'],
       ['/missing-page', 'text/html'],
     ]) {
       const response = await fetch(`${BASE}${path}`);
@@ -267,6 +273,9 @@ async function main() {
     assert.match(home.headers.get('content-security-policy') || '', /script-src 'self'/);
     assert.match(home.headers.get('content-security-policy') || '', /frame-ancestors 'none'/);
     assert.equal(home.headers.get('x-frame-options'), 'DENY');
+    const html = await home.text();
+    assert.ok(!html.includes('手记'), 'homepage should not mention the retired notes section');
+    assert.ok(!html.includes('notes-grid'), 'homepage should not contain note cards');
   });
 
   const failed = results.filter((item) => !item.ok);
