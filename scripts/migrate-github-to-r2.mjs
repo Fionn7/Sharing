@@ -126,8 +126,12 @@ async function listReleaseAssets() {
     size: asset.size,
     updatedAt: asset.updated_at || asset.created_at,
     contentType: mimeFor(decodeStoredName(asset.name)),
+    // GitHub release assets in "starter" state were never fully uploaded and
+    // are not downloadable; skip them with a clear message instead of failing.
+    state: asset.state || 'uploaded',
     // The API asset URL works for both public and private repositories (with a token).
     url: asset.url,
+    browserUrl: asset.browser_download_url,
     headers: { ...githubHeaders, Accept: 'application/octet-stream' },
   }));
 }
@@ -187,6 +191,39 @@ async function listNewFiles() {
   return payload.files;
 }
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function downloadItem(item) {
+  // Prefer the API asset URL (works for private repos with a token). For public
+  // repos / transient failures, fall back to the browser download URL. Each URL
+  // is retried a few times because GitHub's asset CDN occasionally resets.
+  const candidates = [
+    { url: item.url, headers: item.headers },
+    ...(item.browserUrl ? [{ url: item.browserUrl, headers: {} }] : []),
+  ];
+  let lastError = null;
+  for (const candidate of candidates) {
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      try {
+        const response = await fetch(candidate.url, { headers: candidate.headers, redirect: 'follow' });
+        if (response.ok) {
+          return {
+            buffer: Buffer.from(await response.arrayBuffer()),
+            contentType: response.headers.get('content-type') || item.contentType,
+          };
+        }
+        lastError = new Error(`HTTP ${response.status}`);
+        if (response.status === 404 || response.status === 403) break;
+        await sleep(800 * attempt);
+      } catch (error) {
+        lastError = error;
+        await sleep(1200 * attempt);
+      }
+    }
+  }
+  throw lastError || new Error('download failed');
+}
+
 async function main() {
   console.log(`\nSharing migration → ${BASE}`);
   console.log(`GitHub source: ${OWNER}/${REPO}${TOKEN ? ' (token provided)' : ' (public API)'}\n`);
@@ -216,12 +253,16 @@ async function main() {
   const existing = await listNewFiles();
   const existingNames = new Set(existing.map((file) => file.name));
   const manifest = loadManifest();
-  const knownKeys = new Map(manifest.files.map((entry) => [`${entry.source}:${entry.sourceId}`, entry]));
 
   let migrated = 0, skipped = 0, failed = 0, bytes = 0;
   for (const item of candidates) {
     if (existingNames.has(item.name)) {
       console.log(`  skip (already in R2): ${item.name}`);
+      skipped += 1;
+      continue;
+    }
+    if (item.state && item.state !== 'uploaded') {
+      console.log(`  skip (GitHub asset state "${item.state}", not downloadable): ${item.name}`);
       skipped += 1;
       continue;
     }
@@ -232,11 +273,9 @@ async function main() {
     }
     try {
       process.stdout.write(`  download ${item.name} … `);
-      const response = await fetch(item.url, { headers: item.headers, redirect: 'follow' });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const buffer = Buffer.from(await response.arrayBuffer());
+      const { buffer, contentType: downloadedType } = await downloadItem(item);
       const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
-      const contentType = response.headers.get('content-type') || item.contentType;
+      const contentType = downloadedType;
       process.stdout.write(`${(buffer.length / 1024).toFixed(1)} KB, upload … `);
       const uploadUrl = `${BASE}/api/upload?name=${encodeURIComponent(item.name)}&uploadedAt=${encodeURIComponent(item.updatedAt)}`;
       const upload = await fetch(uploadUrl, {
@@ -254,7 +293,7 @@ async function main() {
         sha256, contentType, newKey: payload.file.key, migratedAt: new Date().toISOString(),
       };
       manifest.files.push(entry);
-      knownKeys.set(`${item.source}:${item.sourceId}`, entry);
+      existingNames.add(item.name);
       saveManifest(manifest);
       console.log(`done → ${payload.file.key}`);
     } catch (error) {

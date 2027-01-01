@@ -266,6 +266,7 @@ npm run migrate
 
 - [ ] 对比旧站点/旧仓库文件数量与迁移后列表数量（旧仓库实际有 43 个 Release 资产；旧站点因 GitHub API 默认分页只显示 30 个）。
 - [ ] 抽查大文件（PPTX、PDF、视频、压缩包）的下载与预览。
+- [ ] 若有 GitHub 资产处于非 `uploaded` 状态（例如 `starter`），脚本会跳过并在日志中说明；这类文件需要从本地原文件手动补传。
 - [ ] `migration-manifest.json` 中记录 SHA-256，可用于复核。
 - [ ] 确认新站无误后，撤销旧 `GITHUB_TOKEN`（旧 `/api/debug` 曾暴露其前缀），并把旧仓库 Release 资产 / `files/` 清理或把仓库设为私有——**旧的公开 GitHub 下载链接不会因为换站自动失效**。
 - [ ] 迁移后新 Worker 不再需要 `GITHUB_TOKEN`；如曾为迁移设置，请 `npx wrangler secret delete GITHUB_TOKEN`。
