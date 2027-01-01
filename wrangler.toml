@@ -2,12 +2,35 @@ name = "sharing"
 compatibility_date = "2026-06-05"
 main = "src/index.ts"
 
+# 静态站点（首页、手记、样式、脚本、图片）由 Workers Static Assets 直接提供
+[assets]
+directory = "./public"
+not_found_handling = "404-page"
+# These routes must always reach the Worker first, even for browser navigations
+# (e.g. opening a share link or an iframe PDF preview).
+run_worker_first = ["/api/*", "/download/*", "/preview/*", "/s/*"]
+
+# Cloudflare R2：所有上传的文件都保存在这个桶里
+# 创建命令：npx wrangler r2 bucket create sharing-files
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "sharing-files"
+
+[vars]
+# 公开资料库：true = 所有访客都能浏览/预览/下载；
+# 设为 "false" 则仅管理员或持有有效分享链接的人可以访问文件。
+LIBRARY_PUBLIC = "true"
+# 单文件上传上限（MB）。Cloudflare Workers 免费套餐请求体上限约 100MB
+MAX_UPLOAD_MB = "100"
+
+# 需要在 Cloudflare 中通过 secret 设置（不要写进仓库）：
+#   npx wrangler secret put ADMIN_PASSWORD
+#   npx wrangler secret put SHARE_SECRET
+#
+# 可选：
+#   SITE_URL = "https://fionn7sharing.site"
+
 [[rules]]
 type = "Text"
 globs = ["**/*.html"]
 fallthrough = true
-
-[vars]
-GITHUB_OWNER = "Fionn7"
-GITHUB_REPO = "Sharing"
-# SHARE_SECRET 需要通过 wrangler secret put SHARE_SECRET 命令设置

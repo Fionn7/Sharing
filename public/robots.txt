@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /s/
+Disallow: /download/
+Disallow: /preview/
+
+Sitemap: https://fionn7sharing.site/sitemap.xml

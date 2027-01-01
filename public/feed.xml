@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Sharing 手记</title>
+    <link>https://fionn7sharing.site/</link>
+    <atom:link href="https://fionn7sharing.site/feed.xml" rel="self" type="application/rss+xml"/>
+    <description>把值得留下的，收进同一个地方。</description>
+    <language>zh-CN</language>
+    <lastBuildDate>Thu, 31 Dec 2026 16:00:00 GMT</lastBuildDate>
+    <item>
+      <title>为什么叫 Sharing</title>
+      <link>https://fionn7sharing.site/notes/why-sharing/</link>
+      <guid isPermaLink="true">https://fionn7sharing.site/notes/why-sharing/</guid>
+      <pubDate>Thu, 31 Dec 2026 16:00:00 GMT</pubDate>
+      <description>给这个空间起名字的时候，我想到的不是“库”，而是一个动作。分享，也留存。</description>
+    </item>
+    <item>
+      <title>把文件放在一个看得见的地方</title>
+      <link>https://fionn7sharing.site/notes/a-place-for-files/</link>
+      <guid isPermaLink="true">https://fionn7sharing.site/notes/a-place-for-files/</guid>
+      <pubDate>Sat, 19 Dec 2026 16:00:00 GMT</pubDate>
+      <description>课件、文档、图片、影音……与其散落在聊天记录和下载文件夹里，不如给它们留一个可以翻阅的位置。</description>
+    </item>
+    <item>
+      <title>最近收集的几件小事</title>
+      <link>https://fionn7sharing.site/notes/small-things/</link>
+      <guid isPermaLink="true">https://fionn7sharing.site/notes/small-things/</guid>
+      <pubDate>Sat, 05 Dec 2026 16:00:00 GMT</pubDate>
+      <description>一张校园四季的照片，几份正在读的资料，还有把它们放在一起的念头。</description>
+    </item>
+  </channel>
+</rss>

@@ -1,8 +1,15 @@
 node_modules/
-.sync-status.json
+.dev.vars
 .env
+.env.*
+.wrangler/
+.sync-status.json
 config.json
 token.js
 secrets/
 uploads/
 .vscode/
+.DS_Store
+Thumbs.db
+*.log
+migration-manifest.json
