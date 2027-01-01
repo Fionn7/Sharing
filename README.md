@@ -132,7 +132,7 @@ npm run deploy
 - `ADMIN_PASSWORD` 是后台登录密码；`SHARE_SECRET` 用于签发/验证分享链接的 HMAC。建议用 32 字节以上随机值。
 - 自定义域名 `fionn7sharing.site` 继续指向这个 Worker 即可（Custom Domain / Route 不需要变化）。部署后访问 `https://fionn7sharing.site/api/health`，应看到 `storage: "cloudflare-r2"` 和 `r2Bound: true`。
 - 若要换成别的桶名：修改 `wrangler.toml` 的 `bucket_name` 后重新部署。
-- `SITE_URL` 是可选环境变量：分享链接默认使用当前请求的域名；如需固定为正式域名，可在 `wrangler.toml` 的 `[vars]` 中加入 `SITE_URL = "https://fionn7sharing.site"`。
+- `SITE_URL` 已默认设为 `https://fionn7sharing.site`，因此分享链接始终使用正式域名（即使从 workers.dev 地址生成）；本地开发可在 `.dev.vars` 中留空或不设置。
 
 > 部署前请确认已停止旧的 GitHub 存储逻辑；旧站点上公开的 `/api/debug`、匿名上传/删除等接口会随新 Worker 一起消失。
 
@@ -243,6 +243,13 @@ npm run migrate
 
 ```powershell
 $env:DRY_RUN="1"; npm run migrate
+```
+
+迁移完成后可逐个文件复核大小与 SHA-256（会重新下载全部文件，适合最终验收）：
+
+```powershell
+$env:BASE_URL="https://fionn7sharing.site"
+npm run verify:migration
 ```
 
 ### 备选：旧站点仍在线时

@@ -22,6 +22,8 @@ bucket_name = "sharing-files"
 LIBRARY_PUBLIC = "true"
 # 单文件上传上限（MB）。Cloudflare Workers 免费套餐请求体上限约 100MB
 MAX_UPLOAD_MB = "100"
+# 分享链接始终使用正式域名（即使管理员从 workers.dev 预览地址生成）
+SITE_URL = "https://fionn7sharing.site"
 
 # 需要在 Cloudflare 中通过 secret 设置（不要写进仓库）：
 #   npx wrangler secret put ADMIN_PASSWORD

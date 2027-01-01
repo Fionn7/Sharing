@@ -85,7 +85,7 @@
    $bytes = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
    [Convert]::ToBase64String($bytes)
    ```
-2. **轮换旧 GitHub Token**：GitHub → Settings → Developer settings → Personal access tokens；撤销旧 token（旧 `/api/debug` 曾暴露前缀）。迁移完成且新 Worker 不再需要 `GITHUB_TOKEN` 后，从 Cloudflare Secret 中删除它。
+2. **轮换旧 GitHub Token**：GitHub → Settings → Developer settings → Personal access tokens；撤销旧 token（旧 `/api/debug` 曾暴露前缀）。新版部署时已从 Cloudflare Worker 中删除旧的 `GITHUB_TOKEN` secret；但 GitHub 上的那枚 token 本身仍需要你在 GitHub 设置里撤销。
 3. **处理旧公开数据**：迁移并核对后，删除旧仓库 `files` Release 的资产与 `files/` 目录，或把仓库设为私有；否则旧公开下载 URL 仍然有效。
 4. **Cloudflare Rate Limiting**：为 `/api/login` 设置如 10 次/分钟/IP，为 `/api/upload` 设置合理上限。可选加 Cloudflare Turnstile 或 Access。
 5. **决定资料库可见性**：博客形态保持 `LIBRARY_PUBLIC = "true"`；若含敏感文件，改为 `"false"`，并确认已迁移的分享链接仍可给外部使用。注意：公开模式下，任何人只要拿到 `/download/<key>` 或 `/preview/<key>` 就能读取该文件；key 是随机 UUID，但会出现在 `/api/files` 列表中。
