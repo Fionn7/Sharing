@@ -3,6 +3,7 @@ const ICON_KINDS = new Set([
   'arrow-right', 'arrow-left', 'arrow-up-right', 'arrow-up', 'chevron-right',
   'lock', 'unlock', 'search', 'upload', 'download', 'eye', 'trash', 'share', 'link',
   'copy', 'check', 'x', 'plus', 'expand', 'collapse', 'external', 'calendar', 'tag', 'cloud',
+  'folder', 'clock', 'menu', 'refresh',
 ]);
 
 const state = {
@@ -35,8 +36,19 @@ let hoverSuppressedUntil = 0;
 const VIEW_STORAGE_KEY = 'sharing:file-view';
 const RECENT_STORAGE_KEY = 'sharing:recent-files';
 const RECENT_LIMIT = 12;
-const splitQuery = window.matchMedia('(min-width: 1080px)');
+const splitQuery = window.matchMedia('(min-width: 1200px)');
+const sidebarQuery = window.matchMedia('(max-width: 1023px)');
 const fineHoverQuery = window.matchMedia('(hover: hover) and (pointer: fine)');
+const CATEGORY_TITLES = {
+  all: '全部文件',
+  recent: '最近使用',
+  docs: '文档',
+  images: '图像',
+  media: '影音',
+  archives: '压缩包',
+  code: '代码',
+  others: '其他',
+};
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
@@ -67,7 +79,7 @@ function formatDate(iso) {
 
 function iconTag(kind, className = 'icon') {
   const safeKind = ICON_KINDS.has(kind) ? kind : 'file';
-  return `<svg class="${className}" aria-hidden="true"><use href="/assets/icons.svg?v=7#i-${safeKind}"></use></svg>`;
+  return `<svg class="${className}" aria-hidden="true"><use href="/assets/icons.svg?v=8#i-${safeKind}"></use></svg>`;
 }
 
 function iconButton(action, file, label, icon, extra = '') {
@@ -119,6 +131,7 @@ function rememberFile(file) {
   if (next.length === state.recentKeys.length && next.every((key, index) => key === state.recentKeys[index])) return;
   state.recentKeys = next;
   writeStorage(RECENT_STORAGE_KEY, JSON.stringify(next));
+  updateNavCounts();
 }
 
 function pruneRecentKeys() {
@@ -127,6 +140,60 @@ function pruneRecentKeys() {
   if (next.length === state.recentKeys.length) return;
   state.recentKeys = next;
   writeStorage(RECENT_STORAGE_KEY, JSON.stringify(next));
+}
+
+function updateNavCounts(options = {}) {
+  const buttons = $$('#categoryFilters .filter');
+  if (!buttons.length) return;
+  if (options.reset) {
+    for (const button of buttons) {
+      const count = button.querySelector('.console-nav-count');
+      if (count) count.textContent = '—';
+    }
+    return;
+  }
+  const counts = { all: state.files.length, recent: 0, docs: 0, images: 0, media: 0, archives: 0, code: 0, others: 0 };
+  const existing = new Set(state.files.map((file) => file.key));
+  counts.recent = state.recentKeys.filter((key) => existing.has(key)).length;
+  for (const file of state.files) {
+    if (Object.prototype.hasOwnProperty.call(counts, file.category) && file.category !== 'all' && file.category !== 'recent') {
+      counts[file.category] += 1;
+    }
+  }
+  for (const button of buttons) {
+    const count = button.querySelector('.console-nav-count');
+    if (count) count.textContent = String(counts[button.dataset.category] ?? 0);
+  }
+}
+
+function syncWorkspaceTitle() {
+  const title = CATEGORY_TITLES[state.category] || CATEGORY_TITLES.all;
+  const heading = $('#workspaceTitle');
+  if (heading && heading.textContent !== title) heading.textContent = title;
+}
+
+function openSidebar() {
+  if (!sidebarQuery.matches) return;
+  document.body.classList.add('is-nav-open');
+  $('#sidebarToggle')?.setAttribute('aria-expanded', 'true');
+  const backdrop = $('#sidebarBackdrop');
+  if (backdrop) backdrop.hidden = false;
+  const main = $('.console-main');
+  if (main) main.inert = true;
+  const sidebar = $('#consoleSidebar');
+  if (sidebar) void sidebar.offsetWidth;
+  $('#sidebarCloseBtn')?.focus();
+}
+
+function closeSidebar(options = {}) {
+  if (!document.body.classList.contains('is-nav-open')) return;
+  document.body.classList.remove('is-nav-open');
+  $('#sidebarToggle')?.setAttribute('aria-expanded', 'false');
+  const backdrop = $('#sidebarBackdrop');
+  if (backdrop) backdrop.hidden = true;
+  const main = $('.console-main');
+  if (main) main.inert = false;
+  if (options.restoreFocus !== false) $('#sidebarToggle')?.focus();
 }
 
 class ApiError extends Error {
@@ -176,7 +243,7 @@ function setAdminState(admin) {
     toggle.setAttribute('aria-label', state.admin ? '已登录，前往上传区' : '管理员登录');
     toggle.title = state.admin ? '管理' : '管理员登录';
     const use = toggle.querySelector('use');
-    if (use) use.setAttribute('href', state.admin ? '/assets/icons.svg?v=7#i-unlock' : '/assets/icons.svg?v=7#i-lock');
+    if (use) use.setAttribute('href', state.admin ? '/assets/icons.svg?v=8#i-unlock' : '/assets/icons.svg?v=8#i-lock');
   }
   const hint = $('#libraryHint');
   if (hint) hint.textContent = state.admin ? '已登录：可上传、分享或删除文件' : '点击文件预览，图标可下载';
@@ -453,6 +520,7 @@ function applyFilters() {
     button.classList.toggle('is-active', active);
     button.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
+  syncWorkspaceTitle();
   renderFileList(state.filtered);
   const pane = $('#filePane');
   if (pane) pane.scrollTop = 0;
@@ -462,9 +530,8 @@ function setCategory(category, options = {}) {
   state.category = category || 'all';
   applyFilters();
   if (options.scroll) {
-    const library = $('#library');
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    library?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+    window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
   }
   if (options.announce) announce(options.announce);
 }
@@ -536,8 +603,9 @@ async function loadFiles() {
   try {
     const payload = await apiJson('/api/files');
     state.files = Array.isArray(payload.files) ? payload.files : [];
-    updateDriveOverview();
     pruneRecentKeys();
+    updateDriveOverview();
+    updateNavCounts();
     if (state.quickFile && !state.files.some((file) => file.key === state.quickFile.key)) {
       closeQuickPreview({ restoreFocus: false });
     }
@@ -551,6 +619,7 @@ async function loadFiles() {
     state.files = [];
     state.filtered = [];
     updateDriveOverview({ error: true });
+    updateNavCounts({ reset: true });
     if (state.quickFile) closeQuickPreview({ restoreFocus: false });
     if (state.previewFile) {
       state.previewReturnFile = null;
@@ -596,7 +665,7 @@ function updateFullscreenUi(dialog) {
   button.setAttribute('aria-label', fullscreen ? '退出全屏' : '全屏预览');
   button.title = fullscreen ? '退出全屏' : '全屏';
   const use = button.querySelector('use');
-  if (use) use.setAttribute('href', fullscreen ? '/assets/icons.svg?v=7#i-collapse' : '/assets/icons.svg?v=7#i-expand');
+  if (use) use.setAttribute('href', fullscreen ? '/assets/icons.svg?v=8#i-collapse' : '/assets/icons.svg?v=8#i-expand');
 }
 
 function previewLoadingMarkup() {
@@ -609,7 +678,7 @@ function previewLoadErrorMarkup(file) {
 
 function loadPreviewModule() {
   if (!previewModulePromise) {
-    previewModulePromise = import('./preview.js?v=7').catch((error) => {
+    previewModulePromise = import('./preview.js?v=8').catch((error) => {
       previewModulePromise = null;
       throw error;
     });
@@ -1055,7 +1124,8 @@ function bindEvents() {
     }
   });
 
-  $('#heroUploadBtn')?.addEventListener('click', () => {
+  $('#sideUploadBtn')?.addEventListener('click', () => {
+    closeSidebar({ restoreFocus: false });
     if (state.admin) {
       $('#fileInput')?.click();
     } else {
@@ -1063,8 +1133,26 @@ function bindEvents() {
     }
   });
 
-  $('#heroRecentBtn')?.addEventListener('click', () => {
-    setCategory('recent', { scroll: true, announce: '已筛选最近使用的文件' });
+  $('#sidebarToggle')?.addEventListener('click', () => {
+    if (document.body.classList.contains('is-nav-open')) closeSidebar();
+    else openSidebar();
+  });
+  $('#sidebarCloseBtn')?.addEventListener('click', () => closeSidebar());
+  $('#sidebarBackdrop')?.addEventListener('click', () => closeSidebar());
+  $$('[data-nav-close]').forEach((link) => {
+    link.addEventListener('click', () => closeSidebar({ restoreFocus: false }));
+  });
+
+  $('#refreshFilesBtn')?.addEventListener('click', async () => {
+    if (state.loading) return;
+    const button = $('#refreshFilesBtn');
+    button?.classList.add('is-spinning');
+    try {
+      await loadFiles();
+      announce('文件列表已刷新');
+    } finally {
+      button?.classList.remove('is-spinning');
+    }
   });
 
   $('#loginForm')?.addEventListener('submit', async (event) => {
@@ -1182,7 +1270,9 @@ function bindEvents() {
   $('#categoryFilters')?.addEventListener('click', (event) => {
     const button = event.target.closest('.filter');
     if (!button) return;
-    setCategory(button.dataset.category || 'all');
+    const wasOpen = document.body.classList.contains('is-nav-open');
+    setCategory(button.dataset.category || 'all', { scroll: true });
+    if (wasOpen) closeSidebar();
   });
 
   $('#searchInput')?.addEventListener('input', (event) => {
@@ -1248,6 +1338,7 @@ function bindEvents() {
   window.addEventListener('resize', cancelHover);
   document.addEventListener('keydown', (event) => {
     if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      if (document.body.classList.contains('is-nav-open')) return;
       const target = event.target;
       if (target instanceof HTMLElement && target.matches('input, textarea, select, [contenteditable="true"]')) return;
       if (document.querySelector('dialog[open]')) return;
@@ -1255,7 +1346,13 @@ function bindEvents() {
       $('#searchInput')?.focus();
       return;
     }
-    if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+    if (event.key !== 'Escape') return;
+    if (document.body.classList.contains('is-nav-open')) {
+      event.preventDefault();
+      closeSidebar();
+      return;
+    }
+    if (document.querySelector('dialog[open]')) return;
     const target = event.target;
     if (target instanceof HTMLElement && target.matches('input, textarea, select, [contenteditable="true"]')) return;
     if (hoverCard && !hoverCard.hidden) {
@@ -1275,6 +1372,9 @@ function bindEvents() {
       closeQuickPreview({ restoreFocus: false });
       openPreview(file);
     }
+  });
+  sidebarQuery.addEventListener('change', () => {
+    if (!sidebarQuery.matches) closeSidebar({ restoreFocus: false });
   });
 
   $('#generateShareBtn')?.addEventListener('click', generateShareLink);
@@ -1317,7 +1417,11 @@ async function init() {
   initWorkspaceState();
   bindEvents();
   await refreshSession();
-  await loadFiles();
+  try {
+    await loadFiles();
+  } finally {
+    document.body.classList.remove('is-loading');
+  }
 }
 
 if (document.readyState === 'loading') {
