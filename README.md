@@ -32,8 +32,9 @@
 | 手记 | 手写/静态博客、RSS、独立文章页 | 已移除；旧 `/notes/*` 与 `/feed.xml` 301 跳转到首页 |
 | 文件预览 | PDF 用 iframe；Office 库从 jsDelivr / esm.sh 加载；Excel 工作表纵向堆叠 | PDF.js 自托管查看器；Office 库全部本地化；Excel 工作表标签、代码高亮、图片缩放、PDF 密码提示 |
 | 文件工作区 | 单一列表，点文件只能开全屏弹窗 | 桌面右侧速览（列表保留在旁）、列表/网格切换、最近使用筛选、悬停元数据卡；窄屏与移动端仍用全屏预览 |
+| 文件封面 | 只有图片在网格里显示缩略图，其他文件是图标 | 图片保持原图；PDF / Word / Excel / PPT / 文本代码 / 视频 / 音频 / ZIP 生成内容封面（首屏、工作表、幻灯片、正文、视频帧、波形、压缩包清单）；无法解析的二进制用类型封面兜底；网格与悬停卡显示，列表保持图标 |
 | 字体与图标 | Tailwind CDN、Font Awesome CDN、运行时生成 CSS | 自托管 CSS + 系统 Segoe UI / 微软雅黑 + Cascadia Mono / Consolas 等宽小标签 + 自绘线框 SVG 图标（无 webfont） |
-| 首页体积 | 960 KB 左右、首屏加载 Excel/Word/PPT 解析库 | 首屏约 70 KiB（生产；本地约 46 KiB），无 webfont、无首屏大图；只发一次 `/api/files` 数据请求（`<head>` 预取并行；公开匿名响应边缘缓存 15 秒）；预览库仅在打开对应文件时加载 |
+| 首页体积 | 960 KB 左右、首屏加载 Excel/Word/PPT 解析库 | 首屏约 71–73 KiB（生产；本地约 47 KiB），无 webfont、无首屏大图；只发一次 `/api/files` 数据请求（`<head>` 预取并行；公开匿名响应边缘缓存 15 秒）；预览与封面库仅在需要时加载 |
 | 文案 | 偏抒情的模板化文案与示例手记 | 平实、具体的第一人称说明；界面统一使用“文件”，不再出现“手记 / 资料库” |
 | 后台 | 无鉴权，任何人可上传/删除/生成链接 | 管理员密码 + HttpOnly 签名 Cookie；写操作同源校验 |
 | 调试接口 | `/api/debug` 暴露 Token 前缀 | 已移除 |
@@ -61,7 +62,8 @@
 │     ├─ app.min.js            # 构建产物（首个模块；复用 <head> 预取的 /api/files）
 │     ├─ preview.js / preview.min.js # 供首页与分享页共用的预览渲染器（源文件 / 构建产物）
 │     ├─ share.js / share.min.js     # 分享页渲染入口（源文件 / 构建产物）
-│     ├─ vendor/               # 按版本自托管的预览库（PDF.js、Office、highlight.js 等）
+│     ├─ covers.js / covers.min.js   # 管理员生成内容封面（按需加载；源文件 / 构建产物）
+│     ├─ vendor/               # 按版本自托管的预览库与封面截图库（PDF.js、Office、html2canvas 等）
 │     ├─ icons.svg             # 自定义 SVG 图标精灵
 │     ├─ logo-mark.svg         # 线条版 S 标（同时用于 favicon）
 │     └─ og.jpg / favicon.svg / apple-touch-icon.png
@@ -72,7 +74,7 @@
 │  └─ share.template.html      # 动态分享页模板（Worker 运行时填充）
 ├─ scripts/
 │  ├─ build.mjs                # 生成首页、404、sitemap、robots（并清理旧手记产物）
-│  ├─ copy-vendor.mjs          # 复制/打包预览库到 public/assets/vendor
+│  ├─ copy-vendor.mjs          # 复制/打包预览库与封面截图库到 public/assets/vendor
 │  ├─ minify-assets.mjs        # 用 esbuild 压缩 CSS/JS，输出 .min 资产（npm run build 自动执行）
 │  ├─ smoke-test.mjs           # API 端到端冒烟测试（26 项，含分片上传）
 │  └─ migrate-github-to-r2.mjs # 旧 GitHub 文件 → R2 的一次性迁移脚本
@@ -175,7 +177,8 @@ npm run test:api
 - 上传入口：左侧栏底部“上传文件”按钮；访客点击会先弹出管理员登录，登录后直接打开文件选择器。管理员面板在文件列表上方，仍支持一次选择或拖拽多个文件。
 - 桌面（≥1200px）：点击文件在右侧打开速览，左侧列表保留并高亮当前文件；速览可放大到全屏，关闭全屏后回到同一文件的速览。按 Esc 先关闭速览。
 - 移动端：≤1023px 时左侧栏收成抽屉，点左上角菜单按钮打开；Esc、点遮罩或选择分类后关闭，抽屉打开时主区不可交互；≤1199px 不显示速览栏，点文件仍打开全屏预览。
-- 视图切换：列表 / 网格两种方式，选择会记在浏览器里；网格里图片显示缩略图，其他类型显示线框文件图标与扩展名。
+- 视图切换：列表 / 网格两种方式，选择会记在浏览器里；网格里图片显示原图，其他文件显示已生成的内容封面（没有封面时回退到线框图标与扩展名）。
+- 文件封面：管理员登录后，上传成功的非图片文件会自动生成封面；历史文件或缺少封面时，在管理员面板点“补齐封面”。封面由管理员浏览器用现有预览库渲染（PDF 封面页、Word 首页、Excel 工作表、PPT 首页、文本/代码开头、视频帧、音频波形、ZIP 文件清单），无法解析的二进制文件用类型封面（扩展名 + 文件名 + 分类）兜底；超过 512MB 的视频不抽帧，直接用类型封面。PDF 会等页面完整渲染；如果首页几乎是空白（如借阅说明、空白扫描页），会查看前 3 页并选用内容最多的一页。生成后以 640×400 JPEG 存到 R2 `thumbs/`（≤500KB），在网格和悬停卡显示；列表保持线框图标（与图片文件一致）。
 - 最近使用：打开预览或下载会记录到“最近”，最多保留 12 个；清除站点数据即可重置。
 - 网格在手机上自动减为两列；分类筛选、最近使用和空间概览都在抽屉里。
 - 管理员：点击右上角锁图标 → 输入密码 → 登录。此时才会出现上传区、分享与删除按钮。
@@ -197,7 +200,7 @@ npm run test:api
 
 ![Excel 预览：工作表标签与行列数提示](docs/images/preview-xlsx.jpg)
 
-![网格视图：图片缩略图与类型封面](docs/images/preview-grid.jpg)
+![网格视图：PDF 封面、视频帧、音频波形、ZIP 清单、代码开头与类型封面](docs/images/preview-grid.jpg)
 
 ### 公开 / 私有模式
 
@@ -215,14 +218,16 @@ LIBRARY_PUBLIC = "true"
 
 - **首屏请求**：首页 `<head>` 中的固定内联脚本会读取侧栏偏好，并提前发起一次同源 `GET /api/files`；`app.min.js` 启动后直接复用这个响应。`/api/files` 现在同时返回 `admin` / `adminConfigured`，因此首次加载不再先请求 `/api/session`（该接口仍保留给 API 客户端与测试）。
 - **公开文件列表缓存**：当 `LIBRARY_PUBLIC = "true"` 且访客未携带管理员 Cookie 时，匿名 `GET /api/files` 会在 Cloudflare 边缘缓存 **15 秒**（响应头 `X-Sharing-Cache: HIT/MISS`），浏览器端仍返回 `Cache-Control: no-store`；管理员 Cookie 请求始终绕过缓存，直接读取 R2。上传、分片完成和删除会清除当前边缘节点的缓存，其他节点最多陈旧 15 秒。因此访客在文件变更后可能看到约 15 秒的旧列表，管理员始终立即看到最新。
-- **静态资源缓存**：`/assets/*` 使用 `Cache-Control: public, max-age=31536000, immutable`，通过 `?v=` 版本号更新（当前 `?v=13`）；HTML 由 Cloudflare 边缘缓存并每次重新验证（`max-age=0, must-revalidate`）。修改静态资源后必须同步提升版本号。
-- **构建压缩**：`npm run build` 会运行 `scripts/minify-assets.mjs`，用 esbuild 生成 `styles.min.css` / `app.min.js` / `preview.min.js` / `share.min.js`；页面、模块预加载和动态 `import()` 都引用 `.min` 版本，源文件仍保留在同目录便于修改。首页额外用 `<link rel="modulepreload">` 提前加载 `app.min.js`。
+- **静态资源缓存**：`/assets/*` 使用 `Cache-Control: public, max-age=31536000, immutable`，通过 `?v=` 版本号更新（当前 `?v=16`）；HTML 由 Cloudflare 边缘缓存并每次重新验证（`max-age=0, must-revalidate`）。修改静态资源后必须同步提升版本号。
+- **构建压缩**：`npm run build` 会运行 `scripts/minify-assets.mjs`，用 esbuild 生成 `styles.min.css` / `app.min.js` / `preview.min.js` / `share.min.js` / `covers.min.js`；页面、模块预加载和动态 `import()` 都引用 `.min` 版本，源文件仍保留在同目录便于修改。首页额外用 `<link rel="modulepreload">` 提前加载 `app.min.js`。
+- **封面服务**：`POST /api/thumbnail?key=<文件key>` 由管理员提交 640×400 JPEG（≤512KB；校验管理员 Cookie、同源、JPEG 魔数与文件存在），写入 R2 `thumbs/<文件ID>.jpg`；`/api/files` 随每个文件返回 `thumb` 字段（`/thumb/<文件ID>?v=<时间戳>`）。公开模式下 `/thumb/` 可被访客读取并长期缓存，私有模式仅管理员；生成封面会清除文件列表缓存，删除文件会同步删除封面。`wrangler.toml` 的 `run_worker_first` 已包含 `/thumb/*`。
 
 ### 修改站点标题/文案/配色
 
 - 首页文案：`src/index.template.html`
 - 侧栏布局与空间概览：侧栏、顶栏、抽屉与收起按钮的结构在 `src/index.template.html`；计数、标题、抽屉开关、侧栏展开/收起与持久化在 `public/assets/app.js` 的 `updateDriveOverview` / `updateNavCounts` / `openSidebar` / `initSidebarState` / `setSidebarExpanded` / `bindEvents`
 - 颜色、字体（含等宽小标签）、线宽、圆角、排版：`public/assets/styles.css` 顶部的 `:root` 变量与各区块。改完源码后运行 `npm run build` 重新生成 `.min` 产物；页面实际加载的是 `.min` 文件。
+- 文件封面：渲染与上传在 `public/assets/covers.js`，触发与队列在 `public/assets/app.js` 的 `runCoverGeneration` / `scheduleCoverGeneration` / `generateMissingCovers`，存储与访问在 `src/index.ts` 的 `handleThumbnailUpload` / `serveThumbnail` / `listThumbnails`，生成进度层样式在 `styles.css` 的 “Cover generation overlay” 区块。改封面尺寸、质量或等待超时看 `covers.js` 顶部常量；服务端单张上限为 `THUMB_MAX_BYTES`（512KB）。升级 html2canvas 时同步修改 `covers.js` 的 `HTML2CANVAS_PATH` 与 `scripts/copy-vendor.mjs`。
 - 站点域名 / OG 文案：搜索 `fionn7sharing.site`（模板与构建脚本）
 - 图标：`public/assets/icons.svg`
 
@@ -350,6 +355,9 @@ DSH 有一个官方可选插件「Change requests & worktrees / 变更请求与 
 - R2 免费层只有 10 GB-month 标准存储：上传一个接近 10 GB 的文件会占满免费存储额度（并影响现有文件）；需要长期存放大文件时请先确认 R2 套餐。
 - 公开模式下匿名 `GET /api/files` 有 15 秒 Cloudflare 边缘缓存：上传、删除或分片完成后，访客最多可能看到约 15 秒的旧列表（管理员 Cookie 请求始终绕过缓存并立即看到最新）。
 - 静态资源（`/assets/*`）采用 1 年 `immutable` 缓存；每次改动静态资源都要同步提升 `?v=` 版本号并运行 `npm run build`，否则回访用户可能长期使用旧文件。
+- 封面生成在管理员浏览器中完成：生成时会重新读取文件并用全屏进度层阻塞页面（可取消）；PDF/Office/视频封面依赖浏览器渲染，大 PDF 首页超过约 90 秒仍未渲染完成会回退为类型封面，超过 512MB 的视频不抽帧，旧版 `.doc` / `.ppt` 以及无法解析的二进制文件使用类型封面。没有服务端后台生成队列。
+- 封面是文档/音视频内容的快照：公开模式下所有访客都能在列表里看到这些缩略图（与文件本身可公开访问一致）；如果某类内容不应出现在封面里，请不要生成封面，或切换为私有模式。删除文件会同时删除其封面。
+- `html2canvas` 只在管理员生成封面时按需加载，访客首屏不会加载；封面图在网格里 `loading="lazy"`，不会让首屏请求变重。
 - 分享链接没有“提前撤销单个链接”的服务端列表；删除文件或轮换 `SHARE_SECRET` 会让所有相关链接失效。若需要单链接撤销/下载次数限制，可加 D1/KV 记录。
 - 登录接口只有 350 ms 失败延迟；建议在 Cloudflare Dashboard 为 `/api/login` 配 Rate Limiting 规则，或启用 Cloudflare Access / Turnstile。
 - 字体使用系统 Segoe UI / Microsoft YaHei，等宽小标签使用 Cascadia Mono / Consolas；不下载 webfont；在非 Windows 系统会回退到 system-ui 或系统等宽字体，视觉细节会略有不同。
@@ -365,7 +373,7 @@ DSH 有一个官方可选插件「Change requests & worktrees / 变更请求与 
 - 界面方向：极简线条——纸白/近黑、发丝线边框、等宽小标签、直角与 2–4px 微圆角，系统字体、浅/深色自动切换；沿用左侧栏 + 顶栏的信息架构，但不再使用渐变、极光、发光或 3D 动效。
 - 品牌：线条版 S 标 + 细字重 Sharing 字标；`logo-mark.svg` 是唯一图形源，OG 与各尺寸图标由 `site-audit/browser-tools/make-brand-assets.mjs` 生成。
 - 文件工作区与侧栏布局参考：Dropbox 的快速预览、OneDrive / SharePoint 的 Fluent 2 列表与详情、Google Drive 的悬停卡、Cloudreve 的网格 + 侧栏、Nextcloud 的导航与存储用量、Linear 的层级与克制用色；只借鉴交互方式，未复制代码或素材（详见 [docs/RESEARCH.md](docs/RESEARCH.md) 第 4 节）。
-- 文件预览组件：[PDF.js](https://github.com/mozilla/pdf.js)、[docx-preview](https://github.com/VolodymyrBaydalka/docxjs)、[JSZip](https://github.com/Stuk/jszip)、[SheetJS CE](https://sheetjs.com/)、[pptx-preview](https://www.npmjs.com/package/pptx-preview)、[highlight.js](https://github.com/highlightjs/highlight.js)，均按各自许可自托管；版本、许可与 `npm audit` 备注见 [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md)。
+- 文件预览与封面组件：[PDF.js](https://github.com/mozilla/pdf.js)、[docx-preview](https://github.com/VolodymyrBaydalka/docxjs)、[JSZip](https://github.com/Stuk/jszip)、[SheetJS CE](https://sheetjs.com/)、[pptx-preview](https://www.npmjs.com/package/pptx-preview)、[highlight.js](https://github.com/highlightjs/highlight.js)、[html2canvas](https://github.com/niklasvh/html2canvas)，均按各自许可自托管；版本、许可与 `npm audit` 备注见 [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md)。
 - 调研过程中参考过的博客与文件分享项目见 [docs/RESEARCH.md](docs/RESEARCH.md)；旧的纸张/衬线方案已弃用。
 - R2 与 Workers 文档、社区项目见 [docs/RESEARCH.md](docs/RESEARCH.md)。
 

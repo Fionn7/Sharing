@@ -26,6 +26,7 @@ const jszip = packageVersion('jszip');
 const xlsx = packageVersion('xlsx');
 const pptx = packageVersion('pptx-preview');
 const highlight = packageVersion('@highlightjs/cdn-assets');
+const html2canvas = packageVersion('html2canvas');
 
 // PDF.js: viewer module, parser worker, render worker and the resources it fetches.
 const pdfRoot = `pdfjs/${pdfjs}`;
@@ -59,6 +60,7 @@ add('tslib/CopyrightNotice.txt', `pptx-preview/${pptx}/licenses/tslib.CopyrightN
 // Syntax highlighting.
 add('@highlightjs/cdn-assets/highlight.min.js', `highlight.js/${highlight}/highlight.min.js`);
 add('@highlightjs/cdn-assets/LICENSE', `highlight.js/${highlight}/LICENSE`);
+add('html2canvas/LICENSE', `html2canvas/${html2canvas}/LICENSE`);
 
 if (!existsSync(modules)) {
   console.error('[vendor] node_modules is missing; run npm install first.');
@@ -96,5 +98,18 @@ await build({
   logLevel: 'silent',
 });
 
-console.log(`[vendor] pdfjs ${pdfjs}, docx-preview ${docx}, jszip ${jszip}, xlsx ${xlsx}, pptx-preview ${pptx}, highlight.js ${highlight}`);
-console.log(`[vendor] copied ${jobs.length} sources (${files} top-level files, ${(bytes / 1024).toFixed(1)} KiB) and bundled pptx-preview -> public/assets/vendor`);
+mkdirSync(join(out, `html2canvas/${html2canvas}`), { recursive: true });
+await build({
+  entryPoints: [join(modules, 'html2canvas/dist/html2canvas.esm.js')],
+  outfile: join(out, `html2canvas/${html2canvas}/html2canvas.esm.js`),
+  bundle: true,
+  format: 'esm',
+  platform: 'browser',
+  target: 'es2022',
+  minify: true,
+  legalComments: 'eof',
+  logLevel: 'silent',
+});
+
+console.log(`[vendor] pdfjs ${pdfjs}, docx-preview ${docx}, jszip ${jszip}, xlsx ${xlsx}, pptx-preview ${pptx}, highlight.js ${highlight}, html2canvas ${html2canvas}`);
+console.log(`[vendor] copied ${jobs.length} sources (${files} top-level files, ${(bytes / 1024).toFixed(1)} KiB) and bundled pptx-preview + html2canvas -> public/assets/vendor`);

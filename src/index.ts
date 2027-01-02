@@ -10,6 +10,9 @@ interface Env {
 }
 
 const LIBRARY_PREFIX = 'library/';
+const THUMBS_PREFIX = 'thumbs/';
+const THUMB_MAX_BYTES = 512 * 1024;
+const THUMB_ID_RE = /^[A-Za-z0-9_-]{8,80}$/;
 const COOKIE_NAME = 'sharing_admin';
 const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
 const SHARE_TTL_HOURS = [1, 24, 72, 168];
@@ -70,7 +73,9 @@ const SHARE_PAGE_CSP = [
   // 'unsafe-inline' is required for the bot-detection script Cloudflare injects
   // into HTML at the edge (its hash changes per request). All first-party
   // scripts remain external files and the app never builds inline handlers.
-  "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com",
+  // 'wasm-unsafe-eval' lets the self-hosted PDF.js compile its WebAssembly
+  // decoders (JPEG 2000, JBIG2, ICC) without enabling string eval.
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://static.cloudflareinsights.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data: blob:",
@@ -199,11 +204,11 @@ function htmlError(status: number, title: string, message: string): Response {
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f3ef">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111111">
 <title>${escapeHtml(title)} · Sharing</title>
-<link rel="stylesheet" href="/assets/styles.min.css?v=13">
+<link rel="stylesheet" href="/assets/styles.min.css?v=16">
 </head>
 <body class="error-page">
 <main class="error-card">
-<a class="brand" href="/" title="Sharing 首页"><span class="brand-mark" aria-hidden="true"><img src="/assets/logo-mark.svg?v=13" alt="" width="30" height="30"></span><span class="brand-word">Sharing</span></a>
+<a class="brand" href="/" title="Sharing 首页"><span class="brand-mark" aria-hidden="true"><img src="/assets/logo-mark.svg?v=16" alt="" width="30" height="30"></span><span class="brand-word">Sharing</span></a>
   <h1>${escapeHtml(title)}</h1>
   <p>${escapeHtml(message)}</p>
   <a class="btn btn-accent" href="/">回到首页</a>
@@ -458,6 +463,40 @@ async function listAllObjects(env: Env): Promise<any[]> {
   return all;
 }
 
+function fileIdFromKey(key: string): string {
+  const base = String(key || '').split('/').pop() || '';
+  const dot = base.lastIndexOf('.');
+  const id = dot > 0 ? base.slice(0, dot) : base;
+  return THUMB_ID_RE.test(id) ? id : '';
+}
+
+function thumbKeyForFile(key: string): string {
+  const id = fileIdFromKey(key);
+  return id ? `${THUMBS_PREFIX}${id}.jpg` : '';
+}
+
+function thumbUrlFor(id: string, version: number): string {
+  return `/thumb/${id}${version ? `?v=${version}` : ''}`;
+}
+
+async function listThumbnails(env: Env): Promise<Map<string, number>> {
+  const thumbs = new Map<string, number>();
+  let cursor: string | undefined;
+  do {
+    const page = await env.FILES.list({ prefix: THUMBS_PREFIX, limit: 1000, cursor } as any);
+    for (const object of page.objects || []) {
+      const key = String(object?.key || '');
+      if (!key.startsWith(THUMBS_PREFIX) || !key.endsWith('.jpg')) continue;
+      const id = key.slice(THUMBS_PREFIX.length, -4);
+      if (!THUMB_ID_RE.test(id)) continue;
+      const uploaded = object?.uploaded instanceof Date ? object.uploaded.getTime() : Date.parse(String(object?.uploaded || '')) || 0;
+      thumbs.set(id, uploaded);
+    }
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return thumbs;
+}
+
 function fileListCacheKey(request: Request): Request {
   const url = new URL(request.url);
   return new Request(`${url.origin}/api/files?cache=public`, { method: 'GET' });
@@ -489,9 +528,20 @@ async function handleGetFiles(request: Request, env: Env, adminState?: boolean):
   }
   try {
     const objects = await listAllObjects(env);
+    let thumbs = new Map<string, number>();
+    try {
+      thumbs = await listThumbnails(env);
+    } catch {
+      // Covers are optional; a thumbnail listing failure must not break the library.
+    }
     const files = objects
       .map(fileFromObject)
-      .sort((a, b) => (a.uploadedAt < b.uploadedAt ? 1 : a.uploadedAt > b.uploadedAt ? -1 : 0));
+      .sort((a, b) => (a.uploadedAt < b.uploadedAt ? 1 : a.uploadedAt > b.uploadedAt ? -1 : 0))
+      .map((file) => {
+        const id = fileIdFromKey(file.key);
+        const version = id ? thumbs.get(id) : undefined;
+        return version ? { ...file, thumb: thumbUrlFor(id, version) } : file;
+      });
     return json({ ok: true, files, count: files.length, admin, adminConfigured: Boolean(env.ADMIN_PASSWORD) });
   } catch (error) {
     console.error('list files failed', error instanceof Error ? error.message : error);
@@ -533,6 +583,64 @@ async function handleGetFilesCached(request: Request, env: Env, ctx?: ExecutionC
   } catch {
     return fresh;
   }
+}
+
+async function handleThumbnailUpload(request: Request, env: Env): Promise<Response> {
+  if (!env.FILES) return json({ ok: false, message: 'R2 存储尚未绑定（请检查 FILES binding）' }, 500);
+  const url = new URL(request.url);
+  const fileKey = rawFileKey(url.searchParams.get('key'));
+  if (!fileKey) return json({ ok: false, message: '无效的文件标识' }, 400);
+  const id = fileIdFromKey(fileKey);
+  if (!id) return json({ ok: false, message: '该文件不支持封面' }, 400);
+  const type = (request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (type !== 'image/jpeg') return json({ ok: false, message: '封面只接受 JPEG 图片' }, 415);
+  const declared = Number(request.headers.get('content-length') || '');
+  if (Number.isFinite(declared) && declared > THUMB_MAX_BYTES) {
+    return json({ ok: false, message: '封面文件过大' }, 413);
+  }
+  let bytes: Uint8Array;
+  try {
+    bytes = new Uint8Array(await request.arrayBuffer());
+  } catch {
+    return json({ ok: false, message: '没有收到封面数据' }, 400);
+  }
+  if (!bytes.length || bytes.length > THUMB_MAX_BYTES) {
+    return json({ ok: false, message: bytes.length ? '封面文件过大' : '没有收到封面数据' }, bytes.length > THUMB_MAX_BYTES ? 413 : 400);
+  }
+  if (!(bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)) {
+    return json({ ok: false, message: '封面不是有效的 JPEG 图片' }, 415);
+  }
+  const existing = await env.FILES.head(fileKey);
+  if (!existing) return json({ ok: false, message: '文件不存在或已被删除' }, 404);
+  try {
+    const object = await env.FILES.put(`${THUMBS_PREFIX}${id}.jpg`, bytes, {
+      httpMetadata: { contentType: 'image/jpeg' },
+      customMetadata: { fileKey, generatedAt: new Date().toISOString() },
+    });
+    await purgeFileListCache(request);
+    const version = object?.uploaded instanceof Date ? object.uploaded.getTime() : Date.now();
+    return json({ ok: true, thumb: thumbUrlFor(id, version) });
+  } catch (error) {
+    console.error('thumbnail upload failed', error instanceof Error ? error.message : error);
+    return json({ ok: false, message: '保存封面失败，请稍后重试。' }, 500);
+  }
+}
+
+async function serveThumbnail(request: Request, env: Env, id: string): Promise<Response> {
+  if (!env.FILES || !THUMB_ID_RE.test(id)) {
+    return new Response('Not Found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8', ...BASE_HEADERS } });
+  }
+  const object = await env.FILES.get(`${THUMBS_PREFIX}${id}.jpg`);
+  if (!object) {
+    return new Response('Not Found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8', ...BASE_HEADERS } });
+  }
+  const headers = new Headers(BASE_HEADERS);
+  headers.set('Content-Type', 'image/jpeg');
+  headers.set('Content-Length', String(object.size));
+  headers.set('Cache-Control', libraryIsPublic(env) ? 'public, max-age=31536000, immutable' : 'private, max-age=3600');
+  if (object.httpEtag) headers.set('ETag', object.httpEtag);
+  if (request.method === 'HEAD') return new Response(null, { status: 200, headers });
+  return new Response(object.body, { status: 200, headers });
 }
 
 async function handleUpload(request: Request, env: Env): Promise<Response> {
@@ -745,6 +853,8 @@ async function handleDelete(request: Request, env: Env, rawKey: string): Promise
     const existing = await env.FILES.head(key);
     if (!existing) return json({ ok: false, message: '文件不存在或已被删除' }, 404);
     await env.FILES.delete(key);
+    const thumbKey = thumbKeyForFile(key);
+    if (thumbKey) await env.FILES.delete(thumbKey).catch(() => {});
     await purgeFileListCache(request);
     return json({ ok: true, message: '已删除' });
   } catch (error) {
@@ -994,6 +1104,12 @@ export default {
       if (pathname === '/api/logout' && method === 'POST') return handleLogout(request, env);
 
       if (pathname === '/api/files' && method === 'GET') return handleGetFilesCached(request, env, ctx);
+      if (pathname === '/api/thumbnail') {
+        if (method !== 'POST') return json({ ok: false, message: 'Method Not Allowed' }, 405, { Allow: 'POST' });
+        if (!(await isAdmin(request, env))) return json({ ok: false, code: 'UNAUTHORIZED', message: '请先登录管理员账号。' }, 401);
+        if (!isSameOrigin(request)) return json({ ok: false, message: '跨站请求被拒绝。' }, 403);
+        return handleThumbnailUpload(request, env);
+      }
 
       // The notes section has been retired. Keep old links useful instead of
       // dropping visitors on a 404 page.
@@ -1059,6 +1175,14 @@ export default {
         if (!key) return json({ ok: false, message: '无效的文件标识' }, 400);
         if (!(await canAccessFile(request, env, key))) return json({ ok: false, code: 'UNAUTHORIZED', message: '需要登录或有效的分享链接。' }, 401);
         return serveObject(request, env, raw, true);
+      }
+
+      if (pathname.startsWith('/thumb/')) {
+        if (method !== 'GET' && method !== 'HEAD') return json({ ok: false, message: 'Method Not Allowed' }, 405, { Allow: 'GET, HEAD' });
+        if (!libraryIsPublic(env) && !(await isAdmin(request, env))) {
+          return new Response('Not Found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8', ...BASE_HEADERS } });
+        }
+        return serveThumbnail(request, env, pathname.slice('/thumb/'.length));
       }
 
       if (pathname.startsWith('/s/')) {

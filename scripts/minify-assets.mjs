@@ -10,6 +10,7 @@ const jobs = [
   ['app.js', 'app.min.js', 'js'],
   ['preview.js', 'preview.min.js', 'js'],
   ['share.js', 'share.min.js', 'js'],
+  ['covers.js', 'covers.min.js', 'js'],
 ];
 
 for (const [input, output, loader] of jobs) {

@@ -80,7 +80,7 @@ function formatDate(iso) {
 
 function iconTag(kind, className = 'icon') {
   const safeKind = ICON_KINDS.has(kind) ? kind : 'file';
-  return `<svg class="${className}" aria-hidden="true"><use href="/assets/icons.svg?v=13#i-${safeKind}"></use></svg>`;
+  return `<svg class="${className}" aria-hidden="true"><use href="/assets/icons.svg?v=16#i-${safeKind}"></use></svg>`;
 }
 
 function iconButton(action, file, label, icon, extra = '') {
@@ -277,7 +277,7 @@ function setAdminState(admin) {
     toggle.setAttribute('aria-label', state.admin ? '已登录，前往上传区' : '管理员登录');
     toggle.title = state.admin ? '管理' : '管理员登录';
     const use = toggle.querySelector('use');
-    if (use) use.setAttribute('href', state.admin ? '/assets/icons.svg?v=13#i-unlock' : '/assets/icons.svg?v=13#i-lock');
+    if (use) use.setAttribute('href', state.admin ? '/assets/icons.svg?v=16#i-unlock' : '/assets/icons.svg?v=16#i-lock');
   }
   const hint = $('#libraryHint');
   if (hint) hint.textContent = state.admin ? '已登录：可上传、分享或删除文件' : '点击文件预览，图标可下载';
@@ -412,10 +412,22 @@ function adminActionsFor(file) {
 function fileCoverMarkup(file) {
   const ext = String(file.ext || '').toUpperCase();
   const badge = ext ? `<span class="file-cover-ext">${escapeHtml(ext)}</span>` : '';
-  if (file.kind === 'image') {
-    return `<img class="file-cover-img" src="${escapeHtml(filePath(file, 'preview'))}" alt="" loading="lazy" decoding="async">${badge}`;
+  const imageSrc = file.thumb || (file.kind === 'image' ? filePath(file, 'preview') : '');
+  if (imageSrc) {
+    return `<img class="file-cover-img" src="${escapeHtml(imageSrc)}" alt="" loading="lazy" decoding="async" data-ext="${escapeHtml(ext)}" data-kind="${escapeHtml(file.kind || 'file')}">${badge}`;
   }
   return `<span class="file-cover-glyph">${iconTag(file.kind || 'file')}</span>${badge}`;
+}
+
+function handleCoverImageError(event) {
+  const img = event.target;
+  if (!(img instanceof HTMLImageElement) || !img.classList.contains('file-cover-img')) return;
+  const holder = img.closest('.file-cover');
+  if (!holder || holder.dataset.coverFallback === '1') return;
+  holder.dataset.coverFallback = '1';
+  const ext = img.dataset.ext || '';
+  const kind = img.dataset.kind || 'file';
+  holder.innerHTML = `<span class="file-cover-glyph">${iconTag(kind)}</span>${ext ? `<span class="file-cover-ext">${escapeHtml(ext)}</span>` : ''}`;
 }
 
 function fileRowMarkup(file) {
@@ -688,7 +700,7 @@ function updateFullscreenUi(dialog) {
   button.setAttribute('aria-label', fullscreen ? '退出全屏' : '全屏预览');
   button.title = fullscreen ? '退出全屏' : '全屏';
   const use = button.querySelector('use');
-  if (use) use.setAttribute('href', fullscreen ? '/assets/icons.svg?v=13#i-collapse' : '/assets/icons.svg?v=13#i-expand');
+  if (use) use.setAttribute('href', fullscreen ? '/assets/icons.svg?v=16#i-collapse' : '/assets/icons.svg?v=16#i-expand');
 }
 
 function previewLoadingMarkup() {
@@ -701,7 +713,7 @@ function previewLoadErrorMarkup(file) {
 
 function loadPreviewModule() {
   if (!previewModulePromise) {
-    previewModulePromise = import('./preview.min.js?v=13').catch((error) => {
+    previewModulePromise = import('./preview.min.js?v=16').catch((error) => {
       previewModulePromise = null;
       throw error;
     });
@@ -1152,7 +1164,7 @@ async function uploadMultipartWithProgress(file, onProgress) {
   }
 }
 
-async function runUpload(file, ui) {
+async function runUpload(file, ui, options = {}) {
   ui.item.classList.remove('is-error', 'is-done');
   ui.actions.replaceChildren();
   ui.bar.style.width = '0%';
@@ -1181,8 +1193,10 @@ async function runUpload(file, ui) {
     state.query = '';
     const search = $('#searchInput');
     if (search) search.value = '';
+    const uploadedFile = result.payload && result.payload.file ? result.payload.file : null;
     await loadFiles();
-    return true;
+    if (uploadedFile && options.autoCover !== false) await scheduleCoverGeneration([uploadedFile]);
+    return uploadedFile || true;
   }
 
   ui.item.classList.add('is-error');
@@ -1213,14 +1227,83 @@ async function uploadFiles(fileList) {
     openLoginDialog();
     return;
   }
+  const uploaded = [];
   for (const file of files) {
     if (file.size > state.maxUploadMB * 1024 * 1024) {
       toast(`「${file.name}」超过 ${formatBytes(state.maxUploadMB * 1024 * 1024)} 上限，请压缩或拆分后再上传`, 'error', 4500);
       continue;
     }
     const ui = createUploadItem(file);
-    await runUpload(file, ui);
+    const outcome = await runUpload(file, ui, { autoCover: false });
+    if (outcome && typeof outcome === 'object') uploaded.push(outcome);
   }
+  if (uploaded.length) await scheduleCoverGeneration(uploaded);
+}
+
+/* -------------------------------------------------------------------------
+   Cover generation
+   ------------------------------------------------------------------------- */
+
+let coverModulePromise = null;
+let coverQueue = Promise.resolve();
+
+function loadCoverModule() {
+  if (!coverModulePromise) {
+    coverModulePromise = import('./covers.min.js?v=16').catch((error) => {
+      coverModulePromise = null;
+      throw error;
+    });
+  }
+  return coverModulePromise;
+}
+
+function needsCover(file) {
+  return Boolean(file && file.kind !== 'image' && !file.thumb);
+}
+
+async function runCoverGeneration(files) {
+  const targets = (files || []).filter(needsCover);
+  if (!targets.length || !state.admin) {
+    return { generated: 0, failed: 0, cancelled: false, failedFiles: [], busy: false };
+  }
+  const { generateCovers } = await loadCoverModule();
+  const result = await generateCovers(targets, {
+    onCover: (file, thumb) => {
+      const entry = state.files.find((item) => item.key === file.key);
+      if (entry) entry.thumb = thumb;
+    },
+  });
+  if (state.viewMode === 'grid') {
+    const pane = $('#filePane');
+    const scroll = pane ? pane.scrollTop : 0;
+    renderFileList(state.filtered);
+    if (pane) pane.scrollTop = scroll;
+  }
+  return result;
+}
+
+function scheduleCoverGeneration(files) {
+  coverQueue = coverQueue
+    .then(() => runCoverGeneration(files))
+    .catch((error) => {
+      console.error('cover job failed', error);
+      toast(error && error.message ? error.message : '生成封面失败，请稍后重试', 'error');
+      return { generated: 0, failed: 0, cancelled: false, failedFiles: [], busy: false };
+    });
+  return coverQueue;
+}
+
+async function generateMissingCovers() {
+  if (!state.admin) return;
+  const missing = state.files.filter(needsCover);
+  if (!missing.length) {
+    toast('所有可生成的文件都已有封面');
+    return;
+  }
+  const result = await scheduleCoverGeneration(missing);
+  if (result.cancelled) toast(`已取消，已生成 ${result.generated} 个封面`);
+  else if (result.failed) toast(`已生成 ${result.generated} 个封面，${result.failed} 个失败`, 'error');
+  else if (result.generated) toast(`已生成 ${result.generated} 个封面`, 'success');
 }
 
 /* -------------------------------------------------------------------------
@@ -1329,6 +1412,8 @@ function bindEvents() {
     toast('已退出登录');
     await loadFiles();
   });
+  $('#generateCoversBtn')?.addEventListener('click', generateMissingCovers);
+  document.addEventListener('error', handleCoverImageError, true);
 
   $$('[data-close-dialog]').forEach((button) => {
     button.addEventListener('click', () => closeDialog(button.closest('dialog')));

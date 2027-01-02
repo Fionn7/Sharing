@@ -19,6 +19,7 @@
     "@highlightjs/cdn-assets": "^11.13.0",
     "docx-preview": "^0.4.1",
     "esbuild": "^0.27.2",
+    "html2canvas": "^1.4.1",
     "jszip": "^3.10.2",
     "pdfjs-dist": "^6.5.438",
     "pptx-preview": "^1.0.7",

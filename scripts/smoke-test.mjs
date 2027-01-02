@@ -193,6 +193,7 @@ async function main() {
     assert.match(html, /Sharing/);
     assert.match(html, new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
     assert.match(page.headers.get('content-security-policy') || '', /frame-ancestors 'none'/);
+    assert.match(page.headers.get('content-security-policy') || '', /'wasm-unsafe-eval'/);
     assert.equal(page.headers.get('referrer-policy'), 'no-referrer');
   });
 
@@ -315,6 +316,7 @@ async function main() {
       ['/assets/app.min.js', 'text/javascript'],
       ['/assets/preview.min.js', 'text/javascript'],
       ['/assets/share.min.js', 'text/javascript'],
+      ['/assets/covers.min.js', 'text/javascript'],
       ['/assets/icons.svg', 'image/svg+xml'],
       ['/assets/logo-mark.svg', 'image/svg+xml'],
       ['/assets/og.jpg', 'image/jpeg'],
@@ -328,6 +330,7 @@ async function main() {
     }
     const home = await fetch(`${BASE}/`);
     assert.match(home.headers.get('content-security-policy') || '', /script-src 'self'/);
+    assert.match(home.headers.get('content-security-policy') || '', /'wasm-unsafe-eval'/);
     assert.match(home.headers.get('content-security-policy') || '', /frame-ancestors 'none'/);
     assert.equal(home.headers.get('x-frame-options'), 'DENY');
     const html = await home.text();

@@ -31,7 +31,7 @@
   - 7 天有效；
   - 值是 `${expires}.HMAC-SHA256("sharing-admin-session:${expires}")`，使用 `ADMIN_PASSWORD` 作为 HMAC 密钥 —— 改密码即让所有旧会话失效。
 - 密码比较先做 SHA-256 再做固定时间异或比较；失败延迟 350 ms（建议再配 Cloudflare Rate Limiting）。
-- 所有写接口（直传、分片上传、删除、创建分享）都要求有效 Cookie + 同源 `Origin` 校验；`SameSite=Lax` 作为第二层 CSRF 防护。
+- 所有写接口（直传、分片上传、删除、创建分享、提交封面）都要求有效 Cookie + 同源 `Origin` 校验；`SameSite=Lax` 作为第二层 CSRF 防护。
 - 未授权 API 返回 401 JSON；管理状态由 `/api/files`（首屏，随响应返回调用者自己的 `admin` / `adminConfigured`）或 `/api/session`（API 客户端）查询，不泄露任何密钥。
 
 ### 存储与文件访问
@@ -48,6 +48,7 @@
   - 链接只支持 GET/HEAD，页面设置 `Referrer-Policy: no-referrer`，`Cache-Control: no-store`；
   - 删除文件后分享页/预览/下载返回 404；轮换 `SHARE_SECRET` 让全部旧链接失效。
 - 下载：`Content-Disposition: attachment`；预览：仅白名单类型允许 `inline`，未知类型 415；支持 Range 但先验证 key 与访问权限。
+- 封面：管理员 `POST /api/thumbnail?key=<文件key>` 上传 640×400 JPEG（≤512KB），服务端校验 Cookie、同源、`Content-Type: image/jpeg`、JPEG 魔数、字节数与目标文件存在，写入 R2 `thumbs/<文件ID>.jpg`（`customMetadata` 记录来源文件 key 与生成时间）。对象 key 只含文件 ID，不含文件名；`GET/HEAD /thumb/<ID>` 仅接受 8–80 位 `[A-Za-z0-9_-]` ID。公开模式可被任何人读取并长期缓存，私有模式仅管理员可读（其他情况 404）；不存在的封面返回 404。删除文件会同时删除对应封面；提交封面会清除公开文件列表缓存。`/api/files` 只返回封面地址与版本戳，不暴露 `thumbs/` 中的其他元数据。
 - 路径校验：key 必须以 `library/` 开头，不含 `..`、`\`、NUL；长度 ≤300；非法返回 400。
 - 预览安全：
   - 文本/代码、HTML 一律以 `text/plain` 返回，前端用 `textContent` 显示；
@@ -58,7 +59,8 @@
 ### 前端与响应头
 
 - 静态页面 `_headers`：
-  - CSP：`script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com`，`connect-src 'self' https://cloudflareinsights.com https://static.cloudflareinsights.com`，`font-src 'self' data: blob:`，`worker-src 'self' blob:`，`frame-ancestors 'none'`，`object-src 'none'`，`base-uri 'self'`，`form-action 'self'`；已移除 jsDelivr 与 esm.sh；
+  - CSP：`script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://static.cloudflareinsights.com`，`connect-src 'self' https://cloudflareinsights.com https://static.cloudflareinsights.com`，`font-src 'self' data: blob:`，`worker-src 'self' blob:`，`frame-ancestors 'none'`，`object-src 'none'`，`base-uri 'self'`，`form-action 'self'`；已移除 jsDelivr 与 esm.sh；
+  - `'wasm-unsafe-eval'` 仅允许同源脚本编译 WebAssembly，用于 PDF.js 自托管的 JPEG 2000 / JBIG2 / ICC 解码器（扫描或图像型 PDF 会用到）；它不等同于 `'unsafe-eval'`，不允许字符串 `eval` 或 `new Function`。首页与分享页的 CSP 都已包含该来源。
   - `script-src` 中的 `'unsafe-inline'` 是为了兼容 Cloudflare 在边缘自动注入的 Bot Detection 内联脚本（其含随机 ray/时间戳，哈希每次不同，无法用 hash 白名单）。本站第一方脚本除首页 `<head>` 里一段固定的启动脚本外，全部是外部文件；该脚本只读取 `localStorage` 的 `sharing:sidebar` 给 `<html>` 加 class，并提前发起一次同源 `GET /api/files`（`credentials: 'same-origin'`），不含用户输入或动态拼接。JS 中不使用内联事件处理器，用户数据也不拼入脚本。**如果关闭 Cloudflare 的 Bot Fight Mode / JavaScript Detections，可以删掉 `'unsafe-inline'`（并改用 hash 或外部脚本承载该启动逻辑），恢复更严格的脚本来源限制。**
   - `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy`；
 - 静态资源（`/assets/*`）使用 `Cache-Control: public, max-age=31536000, immutable`，CSS/JS/图标/OG 通过 `?v=` 版本号更新，第三方库按版本号分目录；HTML 由边缘缓存并每次重新验证（`public, max-age=0, must-revalidate`）。修改静态资源后必须提升版本号，否则回访用户可能长期使用旧文件。
@@ -71,6 +73,7 @@
 - 侧栏改版没有新增第三方脚本、远端请求或放宽 CSP；侧栏数量与标题是本地计算，刷新按钮只调用既有的 `/api/files`，移动端抽屉遮罩和 `inert` 都是前端状态。桌面速览复用原有的自托管预览库，移动端仍用全屏 `<dialog>`。
 - 极简线条改版（2027-01-02）同样没有新增第三方脚本、远端请求或放宽 CSP：线条版 Logo 是本地 SVG（`/assets/logo-mark.svg`），favicon、Apple 图标与 OG 图也都是同源静态资源；新版界面移除了极光背景、指针高光、3D 倾斜与品牌流光，`app.js` 不再监听文件区的 `pointermove`，所有外观变化只由 CSS 变量、颜色过渡与既有组件状态实现，没有引入新依赖。侧栏展开偏好通过 `sharing:sidebar` 保存在本地，并由首页一段固定内联脚本在首屏绘制前读取；开关逻辑在 `app.js`，只切换根元素 class 与 `aria-expanded`。该启动脚本还会提前发起一次页面本来就要做的同源 `/api/files` 请求（按同源规则自动携带 Cookie），不增加请求种类，也不传输额外数据。
 - 访问优化（2027-01-02）：新增构建期 esbuild 压缩（`.min` 产物）、`modulepreload` 与模块预取；这些只是同源静态文件与既有 API 请求，不改变 CSP 或信任边界。`/api/files` 的公开边缘缓存只存公开元数据，管理员请求绕过且写操作会主动清除当前节点缓存；没有新增第三方脚本或运行时 CDN 请求。
+- 文件封面（2027-01-02）：`covers.min.js` 与 `vendor/html2canvas/1.4.1/html2canvas.esm.js` 都是同源自托管脚本，只在管理员生成封面时动态加载；访客页面不会加载它们，也没有新增 CSP 来源或运行时 CDN 请求。封面图通过同源 `<img>` 加载，URL 由服务端 `thumb` 字段与固定 `/thumb/<ID>` 路由组成；渲染用临时 DOM 中的文件名/正文均按预览器原有方式处理，截图结果只作为图片写回 R2。`wrangler.toml` 的 `run_worker_first` 已加入 `/thumb/*`，确保封面请求经过访问控制而不是被静态资源规则直接返回。私有模式下封面与文件一样只对管理员可见。
 - 没有 CORS 通配符，也没有开放 `OPTIONS` 预检的 ACAO；API 只服务同源站点。
 - 旧 `/api/debug`、`/api/upload-debug` 已删除；新代码无请求头/表单的详细日志。
 
@@ -83,7 +86,8 @@
   - SheetJS Community Edition 0.20.3（Apache-2.0，官方 CDN 包，修复了 npm 0.18.5 的 prototype pollution / ReDoS 告警）；
   - pptx-preview 1.0.7（ISC），用 esbuild 打包其依赖 tslib、lodash、uuid、ECharts、ZRender、JSZip；
   - highlight.js 11.13.0（BSD-3-Clause）。
-- `scripts/copy-vendor.mjs` 负责复制 PDF.js 资源和重新打包 pptx-preview；`npm run build` / `npm run deploy` 会先执行它。版本与许可清单见 [THIRD-PARTY.md](THIRD-PARTY.md)。
+  - html2canvas 1.4.1（MIT）：仅管理员生成文档/表格/PPT 封面时按需加载，由 esbuild 打包为 `html2canvas/1.4.1/html2canvas.esm.js`，许可文件随产物存放。
+- `scripts/copy-vendor.mjs` 负责复制 PDF.js 资源和重新打包 pptx-preview 与 html2canvas；`npm run build` / `npm run deploy` 会先执行它。版本与许可清单见 [THIRD-PARTY.md](THIRD-PARTY.md)。
 - `npm audit` 仍报告的中危告警集中在 pptx-preview 传递依赖：ECharts 5.6 的 Lines 交互式 tooltip XSS、uuid 10 的 v3/v5/v6 buffer 边界；本站只做静态幻灯片渲染，不调用相关路径。`wrangler` / `miniflare` / `ws` 的告警属于开发工具，不进入 Worker 或浏览器产物。升级上游依赖时再跟随处理。
 - 字体使用系统 Segoe UI（不加载 webfont）；图标、背景图与预览库全部自托管。旧的 jsDelivr / esm.sh 地址和 SRI 机制已移除。
 
@@ -109,6 +113,7 @@
 - 分享链接是无状态 bearer token，无法“单独提前撤销某一条”；删除文件或轮换 `SHARE_SECRET` 才会失效。
 - 公开模式下，文件列表与文件本身是公开的；这是公开文件站的产品选择，不是漏洞。需要私密时把 `LIBRARY_PUBLIC` 设为 `"false"`。
 - 预览全部在浏览器本地完成：复杂 Word/PPT 的保真度受解析库限制；旧版二进制 `.doc` / `.ppt` 不提供在线预览；扫描版 PDF 没有文字层；大 Office 文件在低配设备上解析可能较慢。需要像素级还原时请下载后用 Office 打开。
+- 封面也在管理员浏览器内生成：没有服务端渲染或后台队列，管理员需要登录并保持页面打开；PDF 等待超过约 90 秒、视频大于 512MB、旧 `.doc` / `.ppt` 以及其他无法解析的二进制文件会使用类型封面。内容封面是文件内容的快照，公开模式下访客可见；如不希望暴露首页/首帧内容，请不要生成封面或切换为私有模式。
 - Workers 单次请求体仍限 100 MB，所以大文件必须走 32 MiB 分片的 R2 multipart；直传 API 上限 100 MB，总单文件上限 10 GB。R2 免费层只有 10 GB-month 存储，上传接近 10 GB 的文件会占满免费额度。
 - 旧的 GitHub 仓库历史（含早期提交）可能仍保留已删除的文件；仅删除 Release 资产不够彻底，需评估是否需要清理历史或重建仓库。
 
