@@ -312,8 +312,10 @@ async function main() {
       ['/assets/styles.css', 'text/css'],
       ['/assets/app.js', 'text/javascript'],
       ['/assets/icons.svg', 'image/svg+xml'],
+      ['/assets/logo-mark.svg', 'image/svg+xml'],
       ['/assets/og.jpg', 'image/jpeg'],
       ['/assets/favicon.svg', 'image/svg+xml'],
+      ['/assets/apple-touch-icon.png', 'image/png'],
       ['/missing-page', 'text/html'],
     ]) {
       const response = await fetch(`${BASE}${path}`);

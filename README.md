@@ -5,7 +5,7 @@
 `Sharing` 是一个存放和浏览文件的站点：文件通过 Cloudflare R2 存储，由同一个 Worker 提供上传、下载、在线预览、限时分享和后台管理。首页只做一件事：把文件放好、找得到。
 
 - 线上地址：<https://fionn7sharing.site>
-- 界面：Windows 11 / Edge 原生 Fluent 风格的侧栏布局：左侧导航与空间概览、顶栏搜索/视图切换、主区文件工作区；系统 Segoe UI 字体、浅色/深色自动适配、克制的蓝色强调
+- 界面：Windows 11 / Edge 原生 Fluent 风格的侧栏布局：左侧导航与空间概览、顶栏搜索/视图切换、主区文件工作区；全新极光渐变 S 标 + Sharing 字标，浅色/深色自动适配，带极光背景、指针高光与卡片透视动效
 - 运行方式：Cloudflare Workers + Workers Static Assets + R2
 - 运行时不再依赖 GitHub Releases / Contents 存文件
 
@@ -23,11 +23,13 @@
 | 上传上限 | 单次直传 100 MB | 单文件 **10 GB**：≤32 MiB 直传，更大自动走 R2 分片（32 MiB/片），单片重试、失败中止 |
 | 页面 | 深色玻璃拟态，单页文件工具 | Windows 11 / Edge 原生 Fluent 风格的文件管理界面：左侧栏 + 顶栏 + 文件工作区 |
 | 布局 | 顶部 Hero + 单列卡片 | 248px 左侧导航栏（工作区 / 分类 / 空间概览 / 上传）、吸顶顶栏（标题 / 搜索 / 视图 / 刷新 / 管理员）、主区文件表格；窄屏侧栏收成抽屉 |
+| 品牌 | 蓝色方块 `S` + 系统字 “Sharing” | 极光渐变 S 标（发光丝带 + 星点）+ 粗体 Sharing 字标（渐变光点、渐变下划线、悬停流光）；同步 favicon、Apple 图标与 OG 图 |
+| 动效 | 静态列表 | 极光氛围背景、指针跟随高光、网格卡片轻微透视倾斜、按钮/导航/卡片渐变与弹性反馈；尊重 `prefers-reduced-motion` |
 | 手记 | 手写/静态博客、RSS、独立文章页 | 已移除；旧 `/notes/*` 与 `/feed.xml` 301 跳转到首页 |
 | 文件预览 | PDF 用 iframe；Office 库从 jsDelivr / esm.sh 加载；Excel 工作表纵向堆叠 | PDF.js 自托管查看器；Office 库全部本地化；Excel 工作表标签、代码高亮、图片缩放、PDF 密码提示 |
 | 文件工作区 | 单一列表，点文件只能开全屏弹窗 | 桌面右侧速览（列表保留在旁）、列表/网格切换、最近使用筛选、悬停元数据卡；窄屏与移动端仍用全屏预览 |
 | 字体与图标 | Tailwind CDN、Font Awesome CDN、运行时生成 CSS | 自托管 CSS + 系统 Segoe UI 字体 + 内联 SVG 图标（无 webfont） |
-| 首页体积 | 约 960 KB、首屏加载 Excel/Word/PPT 解析库 | 首屏约 70 KiB（生产；本地约 50 KiB），无 webfont、无首屏大图；预览库仅在打开对应文件时加载 |
+| 首页体积 | 约 960 KB、首屏加载 Excel/Word/PPT 解析库 | 首屏约 77 KiB（生产；本地约 57 KiB），无 webfont、无首屏大图；预览库仅在打开对应文件时加载 |
 | 文案 | 偏抒情的模板化文案与示例手记 | 平实、具体的第一人称说明；界面统一使用“文件”，不再出现“手记 / 资料库” |
 | 后台 | 无鉴权，任何人可上传/删除/生成链接 | 管理员密码 + HttpOnly 签名 Cookie；写操作同源校验 |
 | 调试接口 | `/api/debug` 暴露 Token 前缀 | 已移除 |
@@ -55,6 +57,7 @@
 │     ├─ share.js              # 分享页渲染入口
 │     ├─ vendor/               # 按版本自托管的预览库（PDF.js、Office、highlight.js 等）
 │     ├─ icons.svg             # 自定义 SVG 图标精灵
+│     ├─ logo-mark.svg         # 新品牌 S 标（同时用于 favicon）
 │     └─ og.jpg / favicon.svg / apple-touch-icon.png
 ├─ src/
 │  ├─ index.ts                 # Worker：R2 文件 API、鉴权、分享、预览/下载
@@ -335,14 +338,15 @@ DSH 有一个官方可选插件「Change requests & worktrees / 变更请求与 
 - 字体使用系统 Segoe UI / Microsoft YaHei，不下载 webfont；在非 Windows 系统会回退到 system-ui，视觉细节会略有不同。
 - 速览是桌面布局（≥1200px，侧栏同时显示）；更窄的窗口会回退到全屏预览。悬停元数据卡只在有鼠标的设备上出现，触屏用点击预览即可。
 - 手记板块已移除，不再生成文章页和 RSS；旧 `/notes/*`、`/notes` 会 301 到 `/#library`，`/feed.xml` 会 301 到首页。
-- Open Graph 分享图 `public/assets/og.jpg` 右侧仍使用一张校园照片（来自南京师范大学官网）；正式对外发布前请确认图片使用许可，或替换成自己的图片并重新生成 `og.jpg`（脚本：`site-audit/make_fluent_assets.py`）。
+- 品牌图标与 OG 图由新 Logo 重新生成，不再使用校园照片：`site-audit/browser-tools/make-brand-assets.mjs` 会输出 `favicon.svg`、`apple-touch-icon.png` 与 `og.jpg`（源文件：`public/assets/logo-mark.svg`）。
 - 旧的 `.github/workflows/upload-pdf.yml`、`backup.ps1`、`sync.ps1` 是上一版的遗留文件；不参与新站点运行，可自行删除或按需保留。
 
 ---
 
 ## 9. 参考与致谢
 
-- 界面方向：Windows 11 / Edge 原生 Fluent 风格（系统字体、Mica 式半透明页眉、圆角卡片、浅/深色自动切换）。
+- 界面方向：Windows 11 / Edge 原生 Fluent 风格（系统字体、圆角卡片、浅/深色自动切换），叠加极光背景与现代指针/悬浮动效。
+- 品牌：极光渐变 S 标 + Sharing 字标；`logo-mark.svg` 是唯一图形源，OG 与各尺寸图标由 `site-audit/browser-tools/make-brand-assets.mjs` 生成。
 - 文件工作区与侧栏布局参考：Dropbox 的快速预览、OneDrive / SharePoint 的 Fluent 2 列表与详情、Google Drive 的悬停卡、Cloudreve 的网格 + 侧栏、Nextcloud 的导航与存储用量、Linear 的层级与克制用色；只借鉴交互方式，未复制代码或素材（详见 [docs/RESEARCH.md](docs/RESEARCH.md) 第 4 节）。
 - 文件预览组件：[PDF.js](https://github.com/mozilla/pdf.js)、[docx-preview](https://github.com/VolodymyrBaydalka/docxjs)、[JSZip](https://github.com/Stuk/jszip)、[SheetJS CE](https://sheetjs.com/)、[pptx-preview](https://www.npmjs.com/package/pptx-preview)、[highlight.js](https://github.com/highlightjs/highlight.js)，均按各自许可自托管；版本、许可与 `npm audit` 备注见 [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md)。
 - 调研过程中参考过的博客与文件分享项目见 [docs/RESEARCH.md](docs/RESEARCH.md)；旧的纸张/衬线方案已弃用。

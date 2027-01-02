@@ -197,11 +197,11 @@ function htmlError(status: number, title: string, message: string): Response {
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f3f3">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#202020">
 <title>${escapeHtml(title)} · Sharing</title>
-<link rel="stylesheet" href="/assets/styles.css?v=10">
+<link rel="stylesheet" href="/assets/styles.css?v=11">
 </head>
 <body class="error-page">
 <main class="error-card">
-  <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">S</span><span>Sharing</span></a>
+<a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><img src="/assets/logo-mark.svg?v=11" alt="" width="30" height="30"></span><span class="brand-word">Sharing</span><span class="brand-spark" aria-hidden="true"></span></a>
   <h1>${escapeHtml(title)}</h1>
   <p>${escapeHtml(message)}</p>
   <a class="btn btn-accent" href="/">回到首页</a>
