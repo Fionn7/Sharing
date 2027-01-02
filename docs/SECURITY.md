@@ -59,17 +59,17 @@
 
 - 静态页面 `_headers`：
   - CSP：`script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com`，`connect-src 'self' https://cloudflareinsights.com https://static.cloudflareinsights.com`，`font-src 'self' data: blob:`，`worker-src 'self' blob:`，`frame-ancestors 'none'`，`object-src 'none'`，`base-uri 'self'`，`form-action 'self'`；已移除 jsDelivr 与 esm.sh；
-  - `script-src` 中的 `'unsafe-inline'` 是为了兼容 Cloudflare 在边缘自动注入的 Bot Detection 内联脚本（其含随机 ray/时间戳，哈希每次不同，无法用 hash 白名单）。本站第一方脚本全部是外部文件，JS 中不使用内联事件处理器，用户数据也不拼入脚本。**如果关闭 Cloudflare 的 Bot Fight Mode / JavaScript Detections，可以删掉 `'unsafe-inline'`，恢复更严格的脚本来源限制。**
+  - `script-src` 中的 `'unsafe-inline'` 是为了兼容 Cloudflare 在边缘自动注入的 Bot Detection 内联脚本（其含随机 ray/时间戳，哈希每次不同，无法用 hash 白名单）。本站第一方脚本除首页 `<head>` 里一段固定的侧栏偏好启动脚本（只读取 `localStorage` 的 `sharing:sidebar` 并给 `<html>` 加一个 class，不含用户输入）外，全部是外部文件；JS 中不使用内联事件处理器，用户数据也不拼入脚本。**如果关闭 Cloudflare 的 Bot Fight Mode / JavaScript Detections，可以删掉 `'unsafe-inline'`（并改用 hash 或外部脚本承载该启动逻辑），恢复更严格的脚本来源限制。**
   - `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy`；
 - 静态资源 7 天缓存，CSS/JS 通过 `?v=` 版本号更新，第三方库按版本号分目录；HTML 由默认策略重新验证；
 - 手记页面与 RSS 已移除，`/notes`、`/notes/*`、`/feed.xml` 只通过 Worker 返回 301 跳转，不再提供旧文章 HTML；相关路径已加入 `wrangler.toml` 的 `run_worker_first`，避免被静态 404 页面接管；
-  - `/assets/*` 不再设置 `Access-Control-Allow-Origin: *`；字体使用系统 Segoe UI，不加载 webfont。
+  - `/assets/*` 不再设置 `Access-Control-Allow-Origin: *`；字体使用系统 Segoe UI / 微软雅黑与系统等宽字体，不加载 webfont。
 - 分享页与错误页由 Worker 直接返回，单独设置 CSP / `no-referrer` / `DENY`。
 - API 响应统一 `Cache-Control: no-store`。
 - 前端所有动态文本/属性用 `escapeHTML()`；文件列表与预览面板不再把文件名拼进内联事件处理器，而是用 `data-key` + 事件委托；`ICON_KINDS` 白名单限制图标 symbol 名称。
-- 文件工作区与侧栏状态只在浏览器 `localStorage` 保存视图偏好（`sharing:file-view`）和最近打开/下载的文件 key（`sharing:recent-files`，最多 12 个）；不存文件内容、管理员密码、会话 Cookie 或分享令牌，key 仅用于在已加载的公开文件列表中排序与过滤。最近记录在渲染前按当前列表校验，删除文件后自动清理。悬停卡的名称、元数据与提示文字用 `textContent` 写入，封面来自受限的固定模板。
+- 文件工作区与侧栏状态只在浏览器 `localStorage` 保存视图偏好（`sharing:file-view`）、侧栏展开偏好（`sharing:sidebar`，`expanded` / `collapsed`）和最近打开/下载的文件 key（`sharing:recent-files`，最多 12 个）；不存文件内容、管理员密码、会话 Cookie 或分享令牌，key 仅用于在已加载的公开文件列表中排序与过滤。最近记录在渲染前按当前列表校验，删除文件后自动清理。悬停卡的名称、元数据与提示文字用 `textContent` 写入，封面来自受限的固定模板。
 - 侧栏改版没有新增第三方脚本、远端请求或放宽 CSP；侧栏数量与标题是本地计算，刷新按钮只调用既有的 `/api/files`，移动端抽屉遮罩和 `inert` 都是前端状态。桌面速览复用原有的自托管预览库，移动端仍用全屏 `<dialog>`。
-- 品牌与动效改版（2027-01-02）同样没有新增第三方脚本、远端请求或放宽 CSP：新 Logo 是本地 SVG（`/assets/logo-mark.svg`），favicon、Apple 图标与 OG 图也都是同源静态资源；极光背景、指针高光与卡片倾斜全部由既有 CSS 与已加载的 `app.js` 实现，没有引入新依赖。`pointermove` 只读取指针坐标并写入 CSS 变量，不记录、不发送指针数据。
+- 极简线条改版（2027-01-02）同样没有新增第三方脚本、远端请求或放宽 CSP：线条版 Logo 是本地 SVG（`/assets/logo-mark.svg`），favicon、Apple 图标与 OG 图也都是同源静态资源；新版界面移除了极光背景、指针高光、3D 倾斜与品牌流光，`app.js` 不再监听文件区的 `pointermove`，所有外观变化只由 CSS 变量、颜色过渡与既有组件状态实现，没有引入新依赖。侧栏展开偏好通过 `sharing:sidebar` 保存在本地，并由首页一段固定内联脚本在首屏绘制前读取；开关逻辑在 `app.js`，只切换根元素 class 与 `aria-expanded`，不发送任何网络请求。
 - 没有 CORS 通配符，也没有开放 `OPTIONS` 预检的 ACAO；API 只服务同源站点。
 - 旧 `/api/debug`、`/api/upload-debug` 已删除；新代码无请求头/表单的详细日志。
 

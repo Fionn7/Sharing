@@ -35,6 +35,7 @@ let hoverSuppressedUntil = 0;
 
 const VIEW_STORAGE_KEY = 'sharing:file-view';
 const RECENT_STORAGE_KEY = 'sharing:recent-files';
+const SIDEBAR_STORAGE_KEY = 'sharing:sidebar';
 const RECENT_LIMIT = 12;
 const MULTIPART_THRESHOLD = 32 * 1024 * 1024;
 const splitQuery = window.matchMedia('(min-width: 1200px)');
@@ -80,7 +81,7 @@ function formatDate(iso) {
 
 function iconTag(kind, className = 'icon') {
   const safeKind = ICON_KINDS.has(kind) ? kind : 'file';
-  return `<svg class="${className}" aria-hidden="true"><use href="/assets/icons.svg?v=11#i-${safeKind}"></use></svg>`;
+  return `<svg class="${className}" aria-hidden="true"><use href="/assets/icons.svg?v=12#i-${safeKind}"></use></svg>`;
 }
 
 function iconButton(action, file, label, icon, extra = '') {
@@ -170,12 +171,7 @@ function updateNavCounts(options = {}) {
 function syncWorkspaceTitle() {
   const title = CATEGORY_TITLES[state.category] || CATEGORY_TITLES.all;
   const heading = $('#workspaceTitle');
-  if (heading && heading.textContent !== title) {
-    heading.textContent = title;
-    heading.classList.remove('is-changing');
-    void heading.offsetWidth;
-    heading.classList.add('is-changing');
-  }
+  if (heading && heading.textContent !== title) heading.textContent = title;
 }
 
 function openSidebar() {
@@ -200,6 +196,30 @@ function closeSidebar(options = {}) {
   const main = $('.console-main');
   if (main) main.inert = false;
   if (options.restoreFocus !== false) $('#sidebarToggle')?.focus();
+}
+
+function syncSidebarToggle() {
+  const button = $('#sidebarCollapseBtn');
+  if (!button) return;
+  const expanded = document.documentElement.classList.contains('is-sidebar-expanded');
+  button.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+  const label = expanded ? '收起侧栏' : '展开侧栏';
+  button.setAttribute('aria-label', label);
+  button.setAttribute('title', label);
+}
+
+function setSidebarExpanded(expanded, options = {}) {
+  document.documentElement.classList.toggle('is-sidebar-expanded', expanded);
+  if (options.persist !== false) writeStorage(SIDEBAR_STORAGE_KEY, expanded ? 'expanded' : 'collapsed');
+  syncSidebarToggle();
+  cancelHover();
+}
+
+function initSidebarState() {
+  const stored = readStorage(SIDEBAR_STORAGE_KEY);
+  if (stored === 'expanded') document.documentElement.classList.add('is-sidebar-expanded');
+  else if (stored === 'collapsed') document.documentElement.classList.remove('is-sidebar-expanded');
+  syncSidebarToggle();
 }
 
 class ApiError extends Error {
@@ -249,7 +269,7 @@ function setAdminState(admin) {
     toggle.setAttribute('aria-label', state.admin ? '已登录，前往上传区' : '管理员登录');
     toggle.title = state.admin ? '管理' : '管理员登录';
     const use = toggle.querySelector('use');
-    if (use) use.setAttribute('href', state.admin ? '/assets/icons.svg?v=11#i-unlock' : '/assets/icons.svg?v=11#i-lock');
+    if (use) use.setAttribute('href', state.admin ? '/assets/icons.svg?v=12#i-unlock' : '/assets/icons.svg?v=12#i-lock');
   }
   const hint = $('#libraryHint');
   if (hint) hint.textContent = state.admin ? '已登录：可上传、分享或删除文件' : '点击文件预览，图标可下载';
@@ -671,7 +691,7 @@ function updateFullscreenUi(dialog) {
   button.setAttribute('aria-label', fullscreen ? '退出全屏' : '全屏预览');
   button.title = fullscreen ? '退出全屏' : '全屏';
   const use = button.querySelector('use');
-  if (use) use.setAttribute('href', fullscreen ? '/assets/icons.svg?v=11#i-collapse' : '/assets/icons.svg?v=11#i-expand');
+  if (use) use.setAttribute('href', fullscreen ? '/assets/icons.svg?v=12#i-collapse' : '/assets/icons.svg?v=12#i-expand');
 }
 
 function previewLoadingMarkup() {
@@ -684,7 +704,7 @@ function previewLoadErrorMarkup(file) {
 
 function loadPreviewModule() {
   if (!previewModulePromise) {
-    previewModulePromise = import('./preview.js?v=11').catch((error) => {
+    previewModulePromise = import('./preview.js?v=12').catch((error) => {
       previewModulePromise = null;
       throw error;
     });
@@ -1242,6 +1262,10 @@ function bindEvents() {
   });
   $('#sidebarCloseBtn')?.addEventListener('click', () => closeSidebar());
   $('#sidebarBackdrop')?.addEventListener('click', () => closeSidebar());
+  $('#sidebarCollapseBtn')?.addEventListener('click', () => {
+    setSidebarExpanded(!document.documentElement.classList.contains('is-sidebar-expanded'));
+    $('#sidebarCollapseBtn')?.focus();
+  });
   $$('[data-nav-close]').forEach((link) => {
     link.addEventListener('click', () => closeSidebar({ restoreFocus: false }));
   });
@@ -1436,30 +1460,6 @@ function bindEvents() {
     if (event.relatedTarget && item.contains(event.relatedTarget)) return;
     if (item === hoverCandidate) cancelHover();
   });
-  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-  fileList?.addEventListener('pointermove', (event) => {
-    if (event.pointerType === 'touch' || !fineHoverQuery.matches) return;
-    const item = event.target instanceof Element ? event.target.closest('.file-row, .file-card') : null;
-    if (!item || !fileList.contains(item)) return;
-    const rect = item.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const x = Math.max(0, Math.min(rect.width, event.clientX - rect.left));
-    const y = Math.max(0, Math.min(rect.height, event.clientY - rect.top));
-    item.style.setProperty('--mx', `${x}px`);
-    item.style.setProperty('--my', `${y}px`);
-    if (item.classList.contains('file-card') && !reducedMotionQuery.matches) {
-      item.style.setProperty('--rx', `${(((y / rect.height) - 0.5) * -5).toFixed(2)}deg`);
-      item.style.setProperty('--ry', `${(((x / rect.width) - 0.5) * 6).toFixed(2)}deg`);
-    }
-  });
-  fileList?.addEventListener('pointerleave', () => {
-    fileList.querySelectorAll('.file-row, .file-card').forEach((item) => {
-      item.style.removeProperty('--rx');
-      item.style.removeProperty('--ry');
-      item.style.removeProperty('--mx');
-      item.style.removeProperty('--my');
-    });
-  });
   $('#filePane')?.addEventListener('scroll', cancelHover, { passive: true });
   window.addEventListener('scroll', cancelHover, { passive: true });
   window.addEventListener('resize', cancelHover);
@@ -1542,6 +1542,7 @@ function bindEvents() {
 
 async function init() {
   initWorkspaceState();
+  initSidebarState();
   bindEvents();
   await refreshSession();
   try {

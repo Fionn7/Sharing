@@ -1,42 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Sharing">
-  <defs>
-    <linearGradient id="mark-bg" x1="8" y1="4" x2="56" y2="62" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#091120"/>
-      <stop offset=".58" stop-color="#101d3e"/>
-      <stop offset="1" stop-color="#17154a"/>
-    </linearGradient>
-    <radialGradient id="mark-cyan" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(54 7) rotate(137) scale(48)">
-      <stop offset="0" stop-color="#38d9ff" stop-opacity=".7"/>
-      <stop offset="1" stop-color="#38d9ff" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="mark-violet" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(8 58) rotate(-48) scale(46)">
-      <stop offset="0" stop-color="#8b5cf6" stop-opacity=".56"/>
-      <stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="mark-ribbon" x1="16" y1="13" x2="47" y2="51" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#8aecff"/>
-      <stop offset=".46" stop-color="#5b8cff"/>
-      <stop offset="1" stop-color="#c4a7ff"/>
-    </linearGradient>
-    <linearGradient id="mark-spark" x1="44" y1="11" x2="54" y2="20" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#a5f3fc"/>
-      <stop offset="1" stop-color="#fbacff"/>
-    </linearGradient>
-    <filter id="mark-glow" x="-50%" y="-50%" width="200%" height="200%">
-      <feGaussianBlur stdDeviation="2.4"/>
-    </filter>
-    <clipPath id="mark-clip"><rect x="2" y="2" width="60" height="60" rx="17"/></clipPath>
-  </defs>
-  <g clip-path="url(#mark-clip)">
-    <rect x="2" y="2" width="60" height="60" rx="17" fill="url(#mark-bg)"/>
-    <rect x="2" y="2" width="60" height="60" fill="url(#mark-cyan)"/>
-    <rect x="2" y="2" width="60" height="60" fill="url(#mark-violet)"/>
-    <path d="M0 47c11-9 23-8 35-2 11 5.5 21 4.5 29-2v23H0Z" fill="#fff" opacity=".035"/>
-  </g>
-  <rect x="2.5" y="2.5" width="59" height="59" rx="16.5" fill="none" stroke="#fff" stroke-opacity=".17"/>
-  <path d="M43.5 19.5c-3.2-3.6-7.7-5.2-12.8-5.2-7.8 0-13.2 4.4-13.2 10.4 0 5.1 3.4 8.1 10.2 9.7l5.5 1.3c4.1.95 5.8 2.3 5.8 4.7 0 3.1-3.2 5.3-8 5.3-4.8 0-8.6-1.8-11.3-5.2" fill="none" stroke="#6d9bff" stroke-width="9.5" stroke-linecap="round" opacity=".34" filter="url(#mark-glow)"/>
-  <path d="M43.5 19.5c-3.2-3.6-7.7-5.2-12.8-5.2-7.8 0-13.2 4.4-13.2 10.4 0 5.1 3.4 8.1 10.2 9.7l5.5 1.3c4.1.95 5.8 2.3 5.8 4.7 0 3.1-3.2 5.3-8 5.3-4.8 0-8.6-1.8-11.3-5.2" fill="none" stroke="url(#mark-ribbon)" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M43.5 19.5c-3.2-3.6-7.7-5.2-12.8-5.2-7.8 0-13.2 4.4-13.2 10.4 0 5.1 3.4 8.1 10.2 9.7l5.5 1.3c4.1.95 5.8 2.3 5.8 4.7 0 3.1-3.2 5.3-8 5.3-4.8 0-8.6-1.8-11.3-5.2" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="1.15" stroke-linecap="round" transform="translate(-.35 -.55)"/>
-  <circle cx="49.5" cy="14.5" r="4.4" fill="#8ae8ff" opacity=".25" filter="url(#mark-glow)"/>
-  <circle cx="49.5" cy="14.5" r="2.3" fill="url(#mark-spark)"/>
+  <style>
+    .line-tile { fill: #f4f3ef; stroke: #111111; }
+    .line-s { stroke: #111111; }
+    @media (prefers-color-scheme: dark) {
+      .line-tile { fill: #161616; stroke: #f2f2ef; }
+      .line-s { stroke: #f2f2ef; }
+    }
+  </style>
+  <rect class="line-tile" x="5" y="5" width="54" height="54" rx="6" fill="none" stroke-width="2"/>
+  <path class="line-s" d="M42 18C36 14 24 14 21 22C18 29 26 31 32 32C38 33 46 35 43 42C40 50 27 50 21 45" fill="none" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
