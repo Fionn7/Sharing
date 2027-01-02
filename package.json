@@ -6,7 +6,7 @@
   "description": "Sharing — a personal cloud drive built on Cloudflare Workers and R2.",
   "scripts": {
     "vendor": "node scripts/copy-vendor.mjs",
-    "build": "node scripts/copy-vendor.mjs && node scripts/build.mjs",
+    "build": "node scripts/copy-vendor.mjs && node scripts/minify-assets.mjs && node scripts/build.mjs",
     "dev": "npm run build && wrangler dev",
     "deploy": "npm run build && wrangler deploy",
     "migrate": "node scripts/migrate-github-to-r2.mjs",

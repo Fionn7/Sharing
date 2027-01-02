@@ -18,6 +18,8 @@ const MAX_UPLOAD_LIMIT_MB = 10240;
 const SINGLE_UPLOAD_MAX_MB = 100;
 const MULTIPART_PART_SIZE = 32 * 1024 * 1024;
 const MULTIPART_MAX_PARTS = 10000;
+// Public file listings are edge-cached briefly; admin writes purge the cache.
+const PUBLIC_FILES_CACHE_SECONDS = 15;
 const encoder = new TextEncoder();
 
 const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg', 'avif']);
@@ -197,11 +199,11 @@ function htmlError(status: number, title: string, message: string): Response {
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f3ef">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111111">
 <title>${escapeHtml(title)} · Sharing</title>
-<link rel="stylesheet" href="/assets/styles.css?v=12">
+<link rel="stylesheet" href="/assets/styles.min.css?v=13">
 </head>
 <body class="error-page">
 <main class="error-card">
-<a class="brand" href="/" title="Sharing 首页"><span class="brand-mark" aria-hidden="true"><img src="/assets/logo-mark.svg?v=12" alt="" width="30" height="30"></span><span class="brand-word">Sharing</span></a>
+<a class="brand" href="/" title="Sharing 首页"><span class="brand-mark" aria-hidden="true"><img src="/assets/logo-mark.svg?v=13" alt="" width="30" height="30"></span><span class="brand-word">Sharing</span></a>
   <h1>${escapeHtml(title)}</h1>
   <p>${escapeHtml(message)}</p>
   <a class="btn btn-accent" href="/">回到首页</a>
@@ -456,9 +458,33 @@ async function listAllObjects(env: Env): Promise<any[]> {
   return all;
 }
 
-async function handleGetFiles(request: Request, env: Env): Promise<Response> {
+function fileListCacheKey(request: Request): Request {
+  const url = new URL(request.url);
+  return new Request(`${url.origin}/api/files?cache=public`, { method: 'GET' });
+}
+
+function fileListCache(): Cache | null {
+  try {
+    return (caches as any).default || null;
+  } catch {
+    return null;
+  }
+}
+
+async function purgeFileListCache(request: Request): Promise<void> {
+  const cache = fileListCache();
+  if (!cache) return;
+  try {
+    await cache.delete(fileListCacheKey(request));
+  } catch {
+    // Cache API may be unavailable in local or non-standard runtimes.
+  }
+}
+
+async function handleGetFiles(request: Request, env: Env, adminState?: boolean): Promise<Response> {
   if (!env.FILES) return json({ ok: false, message: 'R2 存储尚未绑定（请检查 FILES binding）', files: [], count: 0 }, 500);
-  if (!libraryIsPublic(env) && !(await isAdmin(request, env))) {
+  const admin = adminState ?? await isAdmin(request, env);
+  if (!libraryIsPublic(env) && !admin) {
     return json({ ok: false, code: 'UNAUTHORIZED', message: '文件暂未对访客开放，请先登录。', files: [], count: 0 }, 401);
   }
   try {
@@ -466,10 +492,46 @@ async function handleGetFiles(request: Request, env: Env): Promise<Response> {
     const files = objects
       .map(fileFromObject)
       .sort((a, b) => (a.uploadedAt < b.uploadedAt ? 1 : a.uploadedAt > b.uploadedAt ? -1 : 0));
-    return json({ ok: true, files, count: files.length });
+    return json({ ok: true, files, count: files.length, admin, adminConfigured: Boolean(env.ADMIN_PASSWORD) });
   } catch (error) {
     console.error('list files failed', error instanceof Error ? error.message : error);
     return json({ ok: false, message: '读取文件列表失败，请稍后重试。', files: [], count: 0 }, 500);
+  }
+}
+
+async function handleGetFilesCached(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+  const admin = await isAdmin(request, env);
+  const cache = libraryIsPublic(env) && !admin ? fileListCache() : null;
+  if (!cache) return handleGetFiles(request, env, admin);
+  const key = fileListCacheKey(request);
+  try {
+    const cached = await cache.match(key);
+    if (cached) {
+      const headers = new Headers(cached.headers);
+      headers.set('Cache-Control', 'no-store');
+      headers.set('X-Sharing-Cache', 'HIT');
+      return new Response(cached.body, { status: cached.status, headers });
+    }
+  } catch {
+    // Cache read failure: fall through to the fresh R2 listing.
+  }
+  const fresh = await handleGetFiles(request, env, admin);
+  if (fresh.status !== 200) return fresh;
+  try {
+    const body = await fresh.clone().text();
+    const baseHeaders = new Headers(fresh.headers);
+    baseHeaders.delete('X-Sharing-Cache');
+    const cacheHeaders = new Headers(baseHeaders);
+    cacheHeaders.set('Cache-Control', `public, max-age=${PUBLIC_FILES_CACHE_SECONDS}`);
+    const cacheCopy = new Response(body, { status: 200, headers: cacheHeaders });
+    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(cache.put(key, cacheCopy).catch(() => {}));
+    else cache.put(key, cacheCopy).catch(() => {});
+    const clientHeaders = new Headers(baseHeaders);
+    clientHeaders.set('Cache-Control', 'no-store');
+    clientHeaders.set('X-Sharing-Cache', 'MISS');
+    return new Response(body, { status: 200, headers: clientHeaders });
+  } catch {
+    return fresh;
   }
 }
 
@@ -506,6 +568,7 @@ async function handleUpload(request: Request, env: Env): Promise<Response> {
       customMetadata: { name: encodeURIComponent(name), uploadedAt },
     });
     if (!object) return json({ ok: false, message: '保存失败，请重试。' }, 500);
+    await purgeFileListCache(request);
     return json({
       ok: true,
       file: {
@@ -645,6 +708,7 @@ async function handleMultipartComplete(request: Request, env: Env): Promise<Resp
       await env.FILES.delete(key).catch(() => {});
       return json({ ok: false, message: '分片数据不完整，请重新上传。' }, 400);
     }
+    await purgeFileListCache(request);
     return json({ ok: true, file: fileFromObject(verified) });
   } catch (error) {
     console.error('multipart complete failed', error instanceof Error ? error.message : error);
@@ -681,6 +745,7 @@ async function handleDelete(request: Request, env: Env, rawKey: string): Promise
     const existing = await env.FILES.head(key);
     if (!existing) return json({ ok: false, message: '文件不存在或已被删除' }, 404);
     await env.FILES.delete(key);
+    await purgeFileListCache(request);
     return json({ ok: true, message: '已删除' });
   } catch (error) {
     console.error('delete failed', error instanceof Error ? error.message : error);
@@ -913,7 +978,7 @@ async function canAccessFile(request: Request, env: Env, key: string): Promise<b
 // ---------------------------------------------------------------------------
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const pathname = url.pathname;
     const method = request.method;
@@ -928,7 +993,7 @@ export default {
       if (pathname === '/api/login' && method === 'POST') return handleLogin(request, env);
       if (pathname === '/api/logout' && method === 'POST') return handleLogout(request, env);
 
-      if (pathname === '/api/files' && method === 'GET') return handleGetFiles(request, env);
+      if (pathname === '/api/files' && method === 'GET') return handleGetFilesCached(request, env, ctx);
 
       // The notes section has been retired. Keep old links useful instead of
       // dropping visitors on a 404 page.

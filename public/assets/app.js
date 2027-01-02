@@ -12,7 +12,6 @@ const state = {
   category: 'all',
   query: '',
   admin: false,
-  adminConfigured: true,
   loading: false,
   shareFile: null,
   previewFile: null,
@@ -81,7 +80,7 @@ function formatDate(iso) {
 
 function iconTag(kind, className = 'icon') {
   const safeKind = ICON_KINDS.has(kind) ? kind : 'file';
-  return `<svg class="${className}" aria-hidden="true"><use href="/assets/icons.svg?v=12#i-${safeKind}"></use></svg>`;
+  return `<svg class="${className}" aria-hidden="true"><use href="/assets/icons.svg?v=13#i-${safeKind}"></use></svg>`;
 }
 
 function iconButton(action, file, label, icon, extra = '') {
@@ -232,7 +231,16 @@ class ApiError extends Error {
 }
 
 async function apiJson(url, options = {}) {
-  const response = await fetch(url, { credentials: 'same-origin', ...options });
+  let response;
+  const preloaded = url === '/api/files' && !options.method ? window.__sharingFilesPromise : null;
+  if (preloaded) {
+    window.__sharingFilesPromise = null;
+    const result = await preloaded;
+    if (result && result.error) throw result.error;
+    response = result && result.response ? result.response : await fetch(url, { credentials: 'same-origin', ...options });
+  } else {
+    response = await fetch(url, { credentials: 'same-origin', ...options });
+  }
   let payload = null;
   try { payload = await response.json(); } catch { /* ignore */ }
   if (response.status === 401) {
@@ -269,7 +277,7 @@ function setAdminState(admin) {
     toggle.setAttribute('aria-label', state.admin ? '已登录，前往上传区' : '管理员登录');
     toggle.title = state.admin ? '管理' : '管理员登录';
     const use = toggle.querySelector('use');
-    if (use) use.setAttribute('href', state.admin ? '/assets/icons.svg?v=12#i-unlock' : '/assets/icons.svg?v=12#i-lock');
+    if (use) use.setAttribute('href', state.admin ? '/assets/icons.svg?v=13#i-unlock' : '/assets/icons.svg?v=13#i-lock');
   }
   const hint = $('#libraryHint');
   if (hint) hint.textContent = state.admin ? '已登录：可上传、分享或删除文件' : '点击文件预览，图标可下载';
@@ -628,6 +636,7 @@ async function loadFiles() {
   renderSkeleton();
   try {
     const payload = await apiJson('/api/files');
+    if (typeof payload.admin === 'boolean') setAdminState(payload.admin);
     state.files = Array.isArray(payload.files) ? payload.files : [];
     pruneRecentKeys();
     updateDriveOverview();
@@ -668,18 +677,6 @@ async function loadFiles() {
   }
 }
 
-async function refreshSession() {
-  try {
-    const response = await fetch('/api/session', { credentials: 'same-origin' });
-    const payload = await response.json();
-    state.adminConfigured = payload.adminConfigured !== false;
-    setAdminState(Boolean(payload.admin));
-  } catch {
-    state.adminConfigured = true;
-    setAdminState(false);
-  }
-}
-
 /* -------------------------------------------------------------------------
    Preview dialog
    ------------------------------------------------------------------------- */
@@ -691,7 +688,7 @@ function updateFullscreenUi(dialog) {
   button.setAttribute('aria-label', fullscreen ? '退出全屏' : '全屏预览');
   button.title = fullscreen ? '退出全屏' : '全屏';
   const use = button.querySelector('use');
-  if (use) use.setAttribute('href', fullscreen ? '/assets/icons.svg?v=12#i-collapse' : '/assets/icons.svg?v=12#i-expand');
+  if (use) use.setAttribute('href', fullscreen ? '/assets/icons.svg?v=13#i-collapse' : '/assets/icons.svg?v=13#i-expand');
 }
 
 function previewLoadingMarkup() {
@@ -704,7 +701,7 @@ function previewLoadErrorMarkup(file) {
 
 function loadPreviewModule() {
   if (!previewModulePromise) {
-    previewModulePromise = import('./preview.js?v=12').catch((error) => {
+    previewModulePromise = import('./preview.min.js?v=13').catch((error) => {
       previewModulePromise = null;
       throw error;
     });
@@ -1544,7 +1541,6 @@ async function init() {
   initWorkspaceState();
   initSidebarState();
   bindEvents();
-  await refreshSession();
   try {
     await loadFiles();
   } finally {

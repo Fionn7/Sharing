@@ -33,7 +33,7 @@
 | 文件预览 | PDF 用 iframe；Office 库从 jsDelivr / esm.sh 加载；Excel 工作表纵向堆叠 | PDF.js 自托管查看器；Office 库全部本地化；Excel 工作表标签、代码高亮、图片缩放、PDF 密码提示 |
 | 文件工作区 | 单一列表，点文件只能开全屏弹窗 | 桌面右侧速览（列表保留在旁）、列表/网格切换、最近使用筛选、悬停元数据卡；窄屏与移动端仍用全屏预览 |
 | 字体与图标 | Tailwind CDN、Font Awesome CDN、运行时生成 CSS | 自托管 CSS + 系统 Segoe UI / 微软雅黑 + Cascadia Mono / Consolas 等宽小标签 + 自绘线框 SVG 图标（无 webfont） |
-| 首页体积 | 960 KB 左右、首屏加载 Excel/Word/PPT 解析库 | 首屏约 76 KiB（生产；本地约 53 KiB），无 webfont、无首屏大图；预览库仅在打开对应文件时加载 |
+| 首页体积 | 960 KB 左右、首屏加载 Excel/Word/PPT 解析库 | 首屏约 70 KiB（生产；本地约 46 KiB），无 webfont、无首屏大图；只发一次 `/api/files` 数据请求（`<head>` 预取并行；公开匿名响应边缘缓存 15 秒）；预览库仅在打开对应文件时加载 |
 | 文案 | 偏抒情的模板化文案与示例手记 | 平实、具体的第一人称说明；界面统一使用“文件”，不再出现“手记 / 资料库” |
 | 后台 | 无鉴权，任何人可上传/删除/生成链接 | 管理员密码 + HttpOnly 签名 Cookie；写操作同源校验 |
 | 调试接口 | `/api/debug` 暴露 Token 前缀 | 已移除 |
@@ -55,10 +55,12 @@
 │  ├─ sitemap.xml / robots.txt # 构建生成
 │  ├─ _headers                 # 静态资源安全头 / 缓存策略
 │  └─ assets/
-│     ├─ styles.css            # 手写设计系统（无 Tailwind 运行时）
-│     ├─ app.js                # 首页：空间概览、文件工作区（速览/网格/最近）、预览、登录、上传、分享
-│     ├─ preview.js            # 供首页与分享页共用的预览渲染器
-│     ├─ share.js              # 分享页渲染入口
+│     ├─ styles.css            # 手写设计系统源文件（构建生成 styles.min.css，页面加载 .min）
+│     ├─ styles.min.css        # 构建产物（esbuild 压缩）
+│     ├─ app.js                # 首页交互源文件（构建生成 app.min.js）
+│     ├─ app.min.js            # 构建产物（首个模块；复用 <head> 预取的 /api/files）
+│     ├─ preview.js / preview.min.js # 供首页与分享页共用的预览渲染器（源文件 / 构建产物）
+│     ├─ share.js / share.min.js     # 分享页渲染入口（源文件 / 构建产物）
 │     ├─ vendor/               # 按版本自托管的预览库（PDF.js、Office、highlight.js 等）
 │     ├─ icons.svg             # 自定义 SVG 图标精灵
 │     ├─ logo-mark.svg         # 线条版 S 标（同时用于 favicon）
@@ -71,6 +73,7 @@
 ├─ scripts/
 │  ├─ build.mjs                # 生成首页、404、sitemap、robots（并清理旧手记产物）
 │  ├─ copy-vendor.mjs          # 复制/打包预览库到 public/assets/vendor
+│  ├─ minify-assets.mjs        # 用 esbuild 压缩 CSS/JS，输出 .min 资产（npm run build 自动执行）
 │  ├─ smoke-test.mjs           # API 端到端冒烟测试（26 项，含分片上传）
 │  └─ migrate-github-to-r2.mjs # 旧 GitHub 文件 → R2 的一次性迁移脚本
 ├─ docs/
@@ -94,7 +97,7 @@ npm install
 npm run dev
 ```
 
-`npm run dev` 会先构建静态页面，再启动 `wrangler dev`（<http://127.0.0.1:8787>）。本地 R2 由 Wrangler 模拟，不需要登录 Cloudflare。
+`npm run dev` 会先构建静态页面（含 esbuild 压缩的 `.min` 资产），再启动 `wrangler dev`（<http://127.0.0.1:8787>）。本地 R2 由 Wrangler 模拟，不需要登录 Cloudflare。
 
 本地开发密码在 `.dev.vars`（已加入 `.gitignore`）：
 
@@ -108,7 +111,7 @@ MAX_UPLOAD_MB=10240
 其他命令：
 
 ```powershell
-npm run build       # 重新生成 public/ 下的首页、404、sitemap、robots
+npm run build       # 重新生成 public/ 下的首页、404、sitemap、robots 与压缩后的 .min 资产
 npm run vendor      # 只重新复制/打包预览库；build 与 deploy 已自动执行
 npm run typecheck   # TypeScript 检查
 npm run test:api    # 需要先启动 npm run dev；默认使用 .dev.vars 里的管理员密码
@@ -208,11 +211,18 @@ LIBRARY_PUBLIC = "true"
 - `"true"`（默认）：文件对访客公开可读；上传、删除、分享仍需管理员登录。适合把文件分享给朋友或公开访问。
 - `"false"`：列表、下载、预览都要求管理员 Cookie 或有效的分享链接；分享链接依然可给外部使用。适合只给自己使用。
 
+### 访问与缓存
+
+- **首屏请求**：首页 `<head>` 中的固定内联脚本会读取侧栏偏好，并提前发起一次同源 `GET /api/files`；`app.min.js` 启动后直接复用这个响应。`/api/files` 现在同时返回 `admin` / `adminConfigured`，因此首次加载不再先请求 `/api/session`（该接口仍保留给 API 客户端与测试）。
+- **公开文件列表缓存**：当 `LIBRARY_PUBLIC = "true"` 且访客未携带管理员 Cookie 时，匿名 `GET /api/files` 会在 Cloudflare 边缘缓存 **15 秒**（响应头 `X-Sharing-Cache: HIT/MISS`），浏览器端仍返回 `Cache-Control: no-store`；管理员 Cookie 请求始终绕过缓存，直接读取 R2。上传、分片完成和删除会清除当前边缘节点的缓存，其他节点最多陈旧 15 秒。因此访客在文件变更后可能看到约 15 秒的旧列表，管理员始终立即看到最新。
+- **静态资源缓存**：`/assets/*` 使用 `Cache-Control: public, max-age=31536000, immutable`，通过 `?v=` 版本号更新（当前 `?v=13`）；HTML 由 Cloudflare 边缘缓存并每次重新验证（`max-age=0, must-revalidate`）。修改静态资源后必须同步提升版本号。
+- **构建压缩**：`npm run build` 会运行 `scripts/minify-assets.mjs`，用 esbuild 生成 `styles.min.css` / `app.min.js` / `preview.min.js` / `share.min.js`；页面、模块预加载和动态 `import()` 都引用 `.min` 版本，源文件仍保留在同目录便于修改。首页额外用 `<link rel="modulepreload">` 提前加载 `app.min.js`。
+
 ### 修改站点标题/文案/配色
 
 - 首页文案：`src/index.template.html`
 - 侧栏布局与空间概览：侧栏、顶栏、抽屉与收起按钮的结构在 `src/index.template.html`；计数、标题、抽屉开关、侧栏展开/收起与持久化在 `public/assets/app.js` 的 `updateDriveOverview` / `updateNavCounts` / `openSidebar` / `initSidebarState` / `setSidebarExpanded` / `bindEvents`
-- 颜色、字体（含等宽小标签）、线宽、圆角、排版：`public/assets/styles.css` 顶部的 `:root` 变量与各区块
+- 颜色、字体（含等宽小标签）、线宽、圆角、排版：`public/assets/styles.css` 顶部的 `:root` 变量与各区块。改完源码后运行 `npm run build` 重新生成 `.min` 产物；页面实际加载的是 `.min` 文件。
 - 站点域名 / OG 文案：搜索 `fionn7sharing.site`（模板与构建脚本）
 - 图标：`public/assets/icons.svg`
 
@@ -338,6 +348,8 @@ DSH 有一个官方可选插件「Change requests & worktrees / 变更请求与 
 - 列表直接使用 R2 `list()`（单次最多 1000 个对象并自动翻页），目前适合几十到几百个文件；如果未来需要全文搜索、下载计数、缩略图或权限分级，建议把索引放进 D1 或 KV，R2 只存字节。
 - 单文件上限 10 GB（`MAX_UPLOAD_MB = 10240`）。≤32 MiB 走直传；更大的文件自动走 R2 分片上传（32 MiB/片）。直传接口 `/api/upload` 仍限制 100 MB，因为 Workers 单次请求体有上限；分片接口每片 32 MiB，绕过该限制。分片上传经 Worker 绑定调用 R2 的 multipart API，每个分片都会校验管理员会话与同源请求，完成时核对实际大小与开始时声明的大小；失败会主动 abort，未完成的分片 R2 默认 7 天后自动清理。
 - R2 免费层只有 10 GB-month 标准存储：上传一个接近 10 GB 的文件会占满免费存储额度（并影响现有文件）；需要长期存放大文件时请先确认 R2 套餐。
+- 公开模式下匿名 `GET /api/files` 有 15 秒 Cloudflare 边缘缓存：上传、删除或分片完成后，访客最多可能看到约 15 秒的旧列表（管理员 Cookie 请求始终绕过缓存并立即看到最新）。
+- 静态资源（`/assets/*`）采用 1 年 `immutable` 缓存；每次改动静态资源都要同步提升 `?v=` 版本号并运行 `npm run build`，否则回访用户可能长期使用旧文件。
 - 分享链接没有“提前撤销单个链接”的服务端列表；删除文件或轮换 `SHARE_SECRET` 会让所有相关链接失效。若需要单链接撤销/下载次数限制，可加 D1/KV 记录。
 - 登录接口只有 350 ms 失败延迟；建议在 Cloudflare Dashboard 为 `/api/login` 配 Rate Limiting 规则，或启用 Cloudflare Access / Turnstile。
 - 字体使用系统 Segoe UI / Microsoft YaHei，等宽小标签使用 Cascadia Mono / Consolas；不下载 webfont；在非 Windows 系统会回退到 system-ui 或系统等宽字体，视觉细节会略有不同。

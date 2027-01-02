@@ -127,22 +127,34 @@
 
 | 指标 | 旧版（深色玻璃拟态） | 当前版本 |
 | --- | --- | --- |
-| 首页传输体积 | 约 960 KB | 生产约 **76 KiB**（本地约 52.6 KiB）；手记 CSS、首屏大图、关于板块与装饰动效已移除 |
+| 首页传输体积 | 约 960 KB | 生产约 **70 KiB**（本地约 45.9 KiB）；手记 CSS、首屏大图、关于板块与装饰动效已移除 |
+| 首屏数据请求 | `/api/session` → `/api/files` 串行 | 只请求 `/api/files`（`<head>` 提前预取，与 CSS/JS 并行）；公开匿名响应在 Cloudflare 边缘缓存 15 秒 |
+| 静态资源缓存 | `max-age=604800`（7 天） | `max-age=31536000, immutable`（1 年，`?v=` 版本化）；HTML `max-age=0, must-revalidate` |
+| 构建产物 | 未压缩源文件 | `styles.min.css`（原始体积 −20%）、`app.min.js`（−30%）、`preview.min.js`（−48%）、`share.min.js`，由 esbuild 生成 |
 | webfont | Instrument Serif + Noto Serif SC（约 230 KB） | 无，使用系统字体与系统等宽字体 |
 | 首屏第三方脚本 | Tailwind CDN、Font Awesome、Office 解析库 | 无（Office 库按需加载） |
 | 预览依赖 | PDF iframe + jsDelivr / esm.sh 上的 Office 库 | 7.6 MB 自托管 vendor 全部按需加载，首屏不加载；无运行时 CDN 请求 |
 | 大 PDF | 交给浏览器内置查看器 | 292 页 / 20 MB 示例：本地打开约 0.9 s，跳页约 0.5 s（页面懒渲染；查看器逻辑未改，沿用上一轮测量） |
-| Lighthouse 移动端（本地） | 63 / 72 / 75 / 83 | **100 / 100 / 100 / 100**（FCP 1.1s / LCP 1.5s / TBT 0ms / CLS 0） |
-| Lighthouse 移动端（生产） | — | **98 / 100 / 81 / 100** |
-| 首屏 FCP / LCP（生产） | FCP 4.9s / LCP 7.1s | FCP 1.2s / LCP 1.4s（TBT 160ms，CLS 0） |
+| Lighthouse 移动端（本地） | 63 / 72 / 75 / 83 | **100 / 100 / 100 / 100**（FCP 1.1s / LCP 1.3s / TBT 0ms / CLS 0） |
+| Lighthouse 移动端（生产） | — | **99 / 100 / 81 / 100** |
+| 首屏 FCP / LCP（生产） | FCP 4.9s / LCP 7.1s | FCP 1.7s / LCP 1.7s（TBT 30ms，CLS 0） |
 
-演进记录：手记版本地首屏 47.8 KiB；侧栏布局约 50.1 KiB；移除关于板块和侧栏/顶栏标签后约 48.3 KiB；加入 10 GB 分片上传客户端后约 49.9 KiB；加入极光品牌与指针/卡片动效后约 56.8 KiB；2027-01-02 改为极简线条后本地 **52.6 KiB**、生产 **75.9–76.8 KiB**（CSS 从约 74 KB 降到 64 KB 原始体积，且不再有装饰动效；生产端因 Cloudflare 注入脚本与网络/CPU 波动，传输值变化不大）。
+演进记录：手记版本地首屏 47.8 KiB；侧栏布局约 50.1 KiB；移除关于板块和侧栏/顶栏标签后约 48.3 KiB；加入 10 GB 分片上传客户端后约 49.9 KiB；加入极光品牌与指针/卡片动效后约 56.8 KiB；2027-01-02 改为极简线条后本地 **52.6 KiB**、生产 **75.9–76.8 KiB**；同日访问优化（esbuild 压缩、去掉 `/api/session` 串行请求、`/api/files` 边缘缓存与预取、静态资源 1 年 immutable）后本地 **45.9 KiB**、生产 **69.5–70.4 KiB**。
 
-本地 Lighthouse 三次采集均为 100 / 100 / 100 / 100（52.6 KiB，FCP 1.1s / LCP 1.5–1.6s / TBT 0ms / CLS 0）。生产端三次采集为 98 / 98 / 93（传输 75.9–76.8 KiB，FCP 1.1–1.7s、LCP 1.4–2.0s、TBT 40–220ms、CLS 0），上表取性能与 FCP/LCP 都较好的第二次（98 / 100 / 81 / 100，75.9 KiB，FCP 1.2s / LCP 1.4s / TBT 160ms）。
+本地 Lighthouse 最终版本两次采集均为 100 / 100 / 100 / 100（45.8–45.9 KiB，FCP 1.1s / LCP 1.3–1.4s / TBT 0ms / CLS 0）。生产端三次采集为 98 / 99 / 98（传输 69.5–70.4 KiB，FCP 1.7s、LCP 1.7–2.1s、TBT 30–70ms、CLS 0），上表取第二次（99 / 100 / 81 / 100，69.5 KiB，FCP 1.7s / LCP 1.7s / TBT 30ms）。
 
-Best Practices 81 来自 Cloudflare 边缘注入的 `/cdn-cgi/challenge-platform/scripts/jsd/main.js`（使用了已弃用 API），本地该项为 100；SEO 为 100。生产性能有网络与 CPU 波动，三次采集分别为 98 / 98 / 93，前两次均为 98。
+生产 Lighthouse 的 FCP / LCP 受网络与 CPU 波动影响明显：上一版（极简线条、未做访问优化）曾测到 FCP 1.2s / LCP 1.4s，但本轮生产采集整体网络较慢（TTFB 与静态资源 RTT 均更高），所以 Lighthouse 的 FCP / LCP 不宜直接与上一轮比较；传输体积、请求结构与 Best Practices 则稳定。Best Practices 81 来自 Cloudflare 边缘注入的 `/cdn-cgi/challenge-platform/scripts/jsd/main.js`（使用了已弃用 API），本地该项为 100；SEO 为 100。
 
-调优要点：去掉了吸顶顶栏的 `backdrop-filter`；首次读取 `/api/files` 期间先对页脚使用 `visibility: hidden`，避免文件列表把下方内容顶下去导致 CLS，无 JS 时由 `<noscript>` 样式恢复显示；新版移除了指针监听、极光层、渐变与大部分阴影，保留实色表面与 1px 发丝线；`preview.js` 只在第一次打开预览时加载，PDF.js / Office / 高亮库再按格式动态加载。
+### 加载路径与缓存
+
+- **首屏只等一次数据请求**：`.file-row` 需要 `/api/files`。首页 `<head>` 的固定内联脚本在读取侧栏偏好后立即发起一次同源 `GET /api/files`（`credentials: 'same-origin'`），与 CSS/JS 并行下载；`app.min.js` 的 `apiJson` 在首次调用时直接复用这个 Promise。`handleGetFiles` 在响应中返回调用者自己的 `admin` 与 `adminConfigured`，因此初始化不再先请求 `/api/session`（该接口仍保留给 API 客户端与 smoke test）。预先发起失败时会以 `{ error }` 形式交回 `loadFiles`，由现有错误界面处理，不会产生未处理的 Promise 拒绝。
+- **公开文件列表边缘缓存**：`GET /api/files` 在 `LIBRARY_PUBLIC = "true"` 且请求没有有效管理员 Cookie 时，用固定缓存键（不含 Cookie）写入 Cloudflare Cache API，TTL 15 秒（`PUBLIC_FILES_CACHE_SECONDS`）。命中时直接返回缓存，浏览器侧仍为 `Cache-Control: no-store`；`X-Sharing-Cache: HIT/MISS` 标出缓存状态。管理员 Cookie 请求始终绕过缓存并直接读取 R2；上传、分片完成和删除会调用 `purgeFileListCache` 删除当前节点缓存；其他边缘节点最多陈旧 15 秒。私有模式不写缓存。
+- **静态资源缓存**：`public/_headers` 把 `/assets/*` 设为 `Cache-Control: public, max-age=31536000, immutable`，所有 CSS/JS/SVG/OG 引用都带 `?v=`（当前 `?v=13`），`vendor/` 用 `<name>/<version>/` 目录；HTML 仍由 Cloudflare 边缘缓存、浏览器每次重新验证。首页加 `<link rel="modulepreload" href="/assets/app.min.js?v=13">`，让首屏模块与 CSS 同时开始下载。
+- **构建期压缩**：`scripts/minify-assets.mjs` 用 esbuild 从 `styles.css` / `app.js` / `preview.js` / `share.js` 生成 `styles.min.css`（63.7→50.7 KB 原始）、`app.min.js`（56.6→39.3 KB）、`preview.min.js`（60.3→31.5 KB）、`share.min.js`（600→392 B）。页面、`modulepreload` 与动态 `import()` 都引用 `.min` 文件；源文件留在同目录便于修改，`npm run dev` / `npm run build` / `npm run deploy` 都会重新生成。
+
+**同机对照（Edge headless，1440×1000，未做 Lighthouse 网络节流）**：优化前后首屏 HTML TTFB 相近（150ms → 163ms，说明网络条件大体可比）。首屏总传输 **40.5 KiB → 35.6 KiB**；`/api/files` 从串行等待变为与 CSS/JS 并行，完成时间约 **1.17s → 0.45s**，`.file-row` 出现时间约 **1.2s → 0.61s**；LCP **1272ms → 808ms**。重复访问（资源命中浏览器缓存）LCP 约 **444ms**、总传输 **7.8 KiB**。`/api/files` 同机 Node 请求：边缘缓存 MISS 约 456ms、HIT 约 132–163ms（优化前约 590–630ms）。以上为单次/少次数测量，数值随网络波动；传输体积与请求瀑布的变化是结构性的。
+
+调优要点：构建期 esbuild 压缩 + `modulepreload`；去掉 `/api/session` 串行 RTT，改为 `<head>` 预取 `/api/files`；公开匿名文件列表边缘缓存 15 秒并在写操作后清除；静态资源 1 年 immutable、HTML 重新验证。此前已完成：去掉吸顶顶栏的 `backdrop-filter`；首次读取 `/api/files` 期间对页脚使用 `visibility: hidden` 避免 CLS，无 JS 时由 `<noscript>` 样式恢复显示；移除指针监听、极光层、渐变与大部分阴影；`preview.js` 只在第一次打开预览时加载，PDF.js / Office / 高亮库再按格式动态加载。
 
 ## 10. 响应式
 
@@ -155,9 +167,10 @@ Best Practices 81 来自 Cloudflare 边缘注入的 `/cdn-cgi/challenge-platform
 
 ## 11. 修改指引
 
+- 改样式 / 脚本：源文件是 `public/assets/styles.css`、`app.js`、`preview.js`、`share.js`；改完运行 `npm run build`，由 `scripts/minify-assets.mjs` 生成 `.min` 产物。页面、`modulepreload` 与动态 import 都引用 `.min`，不要直接修改 `.min` 文件。
 - 改配色 / 线宽 / 圆角：只改 `styles.css` 顶部 `:root` 与深色媒体查询；文件类型不再有独立颜色，若确实要恢复分类色，请同时调整 `--kind-*` 与 `.file-icon` / `.file-cover` 的规则，并重新检查对比度。
 - 改文案：`src/index.template.html`、`src/share.template.html`、`src/404.template.html` 与 `src/index.ts` 的错误页；页面描述与 OG 文案在模板 `<head>`。
-- 改侧栏 / 收起行为：外壳、收起按钮与导航结构在 `src/index.template.html`；样式在 `styles.css` 的 “Console shell” 区块与 `@media (min-width: 1024px)` 规则；交互在 `app.js` 的 `initSidebarState` / `setSidebarExpanded` / `syncSidebarToggle` / `openSidebar` / `closeSidebar`；偏好键为 `sharing:sidebar`，首屏启动脚本在 `index.template.html` 的 `<head>`。更改默认宽度时同时改 `.console-shell` 与折叠规则的宽度。
+- 改侧栏 / 收起行为：外壳、收起按钮与导航结构在 `src/index.template.html`；样式在 `styles.css` 的 “Console shell” 区块与 `@media (min-width: 1024px)` 规则；交互在 `app.js` 的 `initSidebarState` / `setSidebarExpanded` / `syncSidebarToggle` / `openSidebar` / `closeSidebar`；偏好键为 `sharing:sidebar`，首屏启动脚本在 `index.template.html` 的 `<head>`（同时预取 `/api/files`）。更改默认宽度时同时改 `.console-shell` 与折叠规则的宽度。
 - 空间概览的 ID 为 `driveFileCount` / `driveFileSize` / `driveFileUpdated` / `drivePanelNote`，逻辑在 `app.js` 的 `updateDriveOverview` / `syncDriveNote`。
 - 改品牌：图形在 `public/assets/logo-mark.svg`（同时是 favicon 源）；字标排版在 `styles.css` 的 `.brand` 区块；改完运行 `site-audit/browser-tools/make-brand-assets.mjs` 重新生成 `favicon.svg`、`apple-touch-icon.png`、`og.jpg`，并同步 README / DESIGN 与截图。
 - 改动效：保持“只做功能性反馈”的原则；任何新动画都要在 `prefers-reduced-motion` 下关闭，且不要重新引入指针跟随、3D 倾斜或全屏渐变层。
@@ -167,7 +180,8 @@ Best Practices 81 来自 Cloudflare 边缘注入的 `/cdn-cgi/challenge-platform
 - 改 OG / 图标：运行 `site-audit/browser-tools/make-brand-assets.mjs`（会覆盖 `favicon.svg`、`apple-touch-icon.png`、`og.jpg`）。
 - 升级预览库：更新 `package.json` 依赖后运行 `npm run vendor`；同步修改 `preview.js` 顶部的 `VENDOR` 版本路径。`scripts/copy-vendor.mjs` 会重新复制 PDF.js 资源并用 esbuild 打包 pptx-preview。
 - 改上传：前端阈值在 `app.js` 的 `MULTIPART_THRESHOLD`（32 MiB），服务端每片大小在 `src/index.ts` 的 `MULTIPART_PART_SIZE`（32 MiB），总上限由 `MAX_UPLOAD_MB` 控制（默认 10240）；三者与 `README.md`、`wrangler.toml` 的说明保持一致。
-- 新增 / 更新静态资源时记得同步 `?v=` 版本号（当前为 `?v=12`）；图标精灵的引用同样要带版本，如 `/assets/icons.svg?v=12#i-grid`，否则回访用户可能拿到旧缓存。
+- 改缓存：`/api/files` 的公开边缘缓存 TTL 是 `src/index.ts` 的 `PUBLIC_FILES_CACHE_SECONDS`（15 秒），写操作后调用 `purgeFileListCache`；静态资源策略在 `public/_headers`。调整后同步 README / DESIGN / SECURITY。
+- 新增 / 更新静态资源时记得同步 `?v=` 版本号（当前为 `?v=13`）并运行 `npm run build`；图标精灵的引用同样要带版本，如 `/assets/icons.svg?v=13#i-grid`。资源现在缓存 1 年 immutable，忘记提升版本号会让回访用户长期使用旧文件。
 
 ## 12. 素材
 

@@ -32,7 +32,7 @@
   - 值是 `${expires}.HMAC-SHA256("sharing-admin-session:${expires}")`，使用 `ADMIN_PASSWORD` 作为 HMAC 密钥 —— 改密码即让所有旧会话失效。
 - 密码比较先做 SHA-256 再做固定时间异或比较；失败延迟 350 ms（建议再配 Cloudflare Rate Limiting）。
 - 所有写接口（直传、分片上传、删除、创建分享）都要求有效 Cookie + 同源 `Origin` 校验；`SameSite=Lax` 作为第二层 CSRF 防护。
-- 未授权 API 返回 401 JSON；管理状态通过 `/api/session` 查询，不泄露任何密钥。
+- 未授权 API 返回 401 JSON；管理状态由 `/api/files`（首屏，随响应返回调用者自己的 `admin` / `adminConfigured`）或 `/api/session`（API 客户端）查询，不泄露任何密钥。
 
 ### 存储与文件访问
 
@@ -59,17 +59,18 @@
 
 - 静态页面 `_headers`：
   - CSP：`script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com`，`connect-src 'self' https://cloudflareinsights.com https://static.cloudflareinsights.com`，`font-src 'self' data: blob:`，`worker-src 'self' blob:`，`frame-ancestors 'none'`，`object-src 'none'`，`base-uri 'self'`，`form-action 'self'`；已移除 jsDelivr 与 esm.sh；
-  - `script-src` 中的 `'unsafe-inline'` 是为了兼容 Cloudflare 在边缘自动注入的 Bot Detection 内联脚本（其含随机 ray/时间戳，哈希每次不同，无法用 hash 白名单）。本站第一方脚本除首页 `<head>` 里一段固定的侧栏偏好启动脚本（只读取 `localStorage` 的 `sharing:sidebar` 并给 `<html>` 加一个 class，不含用户输入）外，全部是外部文件；JS 中不使用内联事件处理器，用户数据也不拼入脚本。**如果关闭 Cloudflare 的 Bot Fight Mode / JavaScript Detections，可以删掉 `'unsafe-inline'`（并改用 hash 或外部脚本承载该启动逻辑），恢复更严格的脚本来源限制。**
+  - `script-src` 中的 `'unsafe-inline'` 是为了兼容 Cloudflare 在边缘自动注入的 Bot Detection 内联脚本（其含随机 ray/时间戳，哈希每次不同，无法用 hash 白名单）。本站第一方脚本除首页 `<head>` 里一段固定的启动脚本外，全部是外部文件；该脚本只读取 `localStorage` 的 `sharing:sidebar` 给 `<html>` 加 class，并提前发起一次同源 `GET /api/files`（`credentials: 'same-origin'`），不含用户输入或动态拼接。JS 中不使用内联事件处理器，用户数据也不拼入脚本。**如果关闭 Cloudflare 的 Bot Fight Mode / JavaScript Detections，可以删掉 `'unsafe-inline'`（并改用 hash 或外部脚本承载该启动逻辑），恢复更严格的脚本来源限制。**
   - `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy`；
-- 静态资源 7 天缓存，CSS/JS 通过 `?v=` 版本号更新，第三方库按版本号分目录；HTML 由默认策略重新验证；
+- 静态资源（`/assets/*`）使用 `Cache-Control: public, max-age=31536000, immutable`，CSS/JS/图标/OG 通过 `?v=` 版本号更新，第三方库按版本号分目录；HTML 由边缘缓存并每次重新验证（`public, max-age=0, must-revalidate`）。修改静态资源后必须提升版本号，否则回访用户可能长期使用旧文件。
 - 手记页面与 RSS 已移除，`/notes`、`/notes/*`、`/feed.xml` 只通过 Worker 返回 301 跳转，不再提供旧文章 HTML；相关路径已加入 `wrangler.toml` 的 `run_worker_first`，避免被静态 404 页面接管；
   - `/assets/*` 不再设置 `Access-Control-Allow-Origin: *`；字体使用系统 Segoe UI / 微软雅黑与系统等宽字体，不加载 webfont。
 - 分享页与错误页由 Worker 直接返回，单独设置 CSP / `no-referrer` / `DENY`。
-- API 响应统一 `Cache-Control: no-store`。
+- 返回给浏览器的 API 响应仍统一为 `Cache-Control: no-store`。例外只发生在 Cloudflare 内部的边缘缓存：当 `LIBRARY_PUBLIC = "true"` 时，匿名 `GET /api/files` 会以不含 Cookie 的固定缓存键在边缘保存 15 秒（浏览器收到的仍是 `no-store`；响应头 `X-Sharing-Cache: HIT/MISS` 便于诊断）。携带有效管理员 Cookie 的请求始终绕过缓存并直接读取 R2；上传、分片完成和删除会删除当前节点缓存，其他边缘节点最多陈旧 15 秒。缓存内容只有公开的文件元数据（名称、大小、时间、类别）与 `admin: false`，不包含管理员信息或凭证；私有模式（`LIBRARY_PUBLIC = "false"`）不写缓存。`/api/files` 会在响应中返回调用者自己的 `admin` / `adminConfigured` 布尔值，替代首屏原先的 `/api/session` 请求；`/api/session` 接口仍保留。
 - 前端所有动态文本/属性用 `escapeHTML()`；文件列表与预览面板不再把文件名拼进内联事件处理器，而是用 `data-key` + 事件委托；`ICON_KINDS` 白名单限制图标 symbol 名称。
 - 文件工作区与侧栏状态只在浏览器 `localStorage` 保存视图偏好（`sharing:file-view`）、侧栏展开偏好（`sharing:sidebar`，`expanded` / `collapsed`）和最近打开/下载的文件 key（`sharing:recent-files`，最多 12 个）；不存文件内容、管理员密码、会话 Cookie 或分享令牌，key 仅用于在已加载的公开文件列表中排序与过滤。最近记录在渲染前按当前列表校验，删除文件后自动清理。悬停卡的名称、元数据与提示文字用 `textContent` 写入，封面来自受限的固定模板。
 - 侧栏改版没有新增第三方脚本、远端请求或放宽 CSP；侧栏数量与标题是本地计算，刷新按钮只调用既有的 `/api/files`，移动端抽屉遮罩和 `inert` 都是前端状态。桌面速览复用原有的自托管预览库，移动端仍用全屏 `<dialog>`。
-- 极简线条改版（2027-01-02）同样没有新增第三方脚本、远端请求或放宽 CSP：线条版 Logo 是本地 SVG（`/assets/logo-mark.svg`），favicon、Apple 图标与 OG 图也都是同源静态资源；新版界面移除了极光背景、指针高光、3D 倾斜与品牌流光，`app.js` 不再监听文件区的 `pointermove`，所有外观变化只由 CSS 变量、颜色过渡与既有组件状态实现，没有引入新依赖。侧栏展开偏好通过 `sharing:sidebar` 保存在本地，并由首页一段固定内联脚本在首屏绘制前读取；开关逻辑在 `app.js`，只切换根元素 class 与 `aria-expanded`，不发送任何网络请求。
+- 极简线条改版（2027-01-02）同样没有新增第三方脚本、远端请求或放宽 CSP：线条版 Logo 是本地 SVG（`/assets/logo-mark.svg`），favicon、Apple 图标与 OG 图也都是同源静态资源；新版界面移除了极光背景、指针高光、3D 倾斜与品牌流光，`app.js` 不再监听文件区的 `pointermove`，所有外观变化只由 CSS 变量、颜色过渡与既有组件状态实现，没有引入新依赖。侧栏展开偏好通过 `sharing:sidebar` 保存在本地，并由首页一段固定内联脚本在首屏绘制前读取；开关逻辑在 `app.js`，只切换根元素 class 与 `aria-expanded`。该启动脚本还会提前发起一次页面本来就要做的同源 `/api/files` 请求（按同源规则自动携带 Cookie），不增加请求种类，也不传输额外数据。
+- 访问优化（2027-01-02）：新增构建期 esbuild 压缩（`.min` 产物）、`modulepreload` 与模块预取；这些只是同源静态文件与既有 API 请求，不改变 CSP 或信任边界。`/api/files` 的公开边缘缓存只存公开元数据，管理员请求绕过且写操作会主动清除当前节点缓存；没有新增第三方脚本或运行时 CDN 请求。
 - 没有 CORS 通配符，也没有开放 `OPTIONS` 预检的 ACAO；API 只服务同源站点。
 - 旧 `/api/debug`、`/api/upload-debug` 已删除；新代码无请求头/表单的详细日志。
 
