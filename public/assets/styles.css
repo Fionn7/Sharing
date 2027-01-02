@@ -498,27 +498,11 @@ html.is-sidebar-expanded .console-sidebar-toggle .icon-when-expanded { display: 
   margin-inline: auto;
   padding: 16px clamp(18px, 2.4vw, 28px) 24px;
 }
-.console-footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 16px;
-  width: 100%;
-  max-width: 1360px;
-  margin: 0 auto;
-  padding: 14px clamp(18px, 2.4vw, 28px) 18px;
-  border-top: 1px solid var(--border);
-  color: var(--text-3);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.04em;
-}
-
-.console-page.is-loading .console-footer { visibility: hidden; }
-
 /* Collapsed rail (desktop only). Mobile keeps the full drawer contents. */
 @media (min-width: 1024px) {
+  /* A short desktop sidebar also chains its remaining wheel scroll to the page. */
+  .console-sidebar { overscroll-behavior: auto; }
+
   html:not(.is-sidebar-expanded) .console-sidebar { gap: 12px; padding: 14px 12px; }
   html:not(.is-sidebar-expanded) .console-sidebar-head {
     flex-direction: column;
@@ -863,7 +847,7 @@ html.is-sidebar-expanded .console-sidebar-toggle .icon-when-expanded { display: 
   min-height: 0;
   max-height: var(--workspace-h, clamp(520px, calc(100vh - 200px), 780px));
   overflow: auto;
-  overscroll-behavior: contain;
+  /* Let the page scroll once the list reaches its end (no scroll trap). */
   scrollbar-gutter: stable;
 }
 .file-workspace.is-previewing .file-pane { max-height: none; height: 100%; }
@@ -1531,6 +1515,8 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
+/* Quick view lives on a scrollable page; chain to it at the preview's edges. */
+.quick-view .viewer-stage { overscroll-behavior: auto; }
 .viewer-stage > .preview-loading,
 .viewer-stage > .preview-fallback,
 .preview-body > .preview-loading,
@@ -1969,24 +1955,6 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
 .share-footnote { max-width: 46em; margin-top: 16px; color: var(--text-3); font-family: var(--font-mono); font-size: 10px; line-height: 1.8; letter-spacing: 0.01em; }
 
 /* --------------------------------------------------------------------------
-   Footer
-   -------------------------------------------------------------------------- */
-
-.site-footer { padding: 18px 0 22px; border-top: 1px solid var(--border); }
-.footer-inner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 16px;
-  color: var(--text-3);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.04em;
-}
-.site-footer--simple { margin-top: auto; }
-
-/* --------------------------------------------------------------------------
    Toast
    -------------------------------------------------------------------------- */
 
@@ -2116,14 +2084,12 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
     padding: 11px 16px;
   }
   .file-actions { align-self: center; }
-  .footer-inner { justify-content: flex-start; }
   .preview-head h2 { max-width: 48vw; }
 }
 
 @media (max-width: 600px) {
   .console-topbar { padding: 10px 14px; }
   .console-content { padding: 12px 14px 20px; }
-  .console-footer { padding: 12px 14px 16px; }
   .console-heading h1 { font-size: 18px; }
   .console-topbar-actions { gap: 6px; }
   .console-topbar-actions .icon-button { width: 30px; height: 30px; }

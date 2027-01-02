@@ -1,4 +1,4 @@
-import { renderPreview, renderFallback } from './preview.min.js?v=16';
+import { renderPreview, renderFallback } from './preview.min.js?v=17';
 
 const container = document.getElementById('sharePreview');
 if (container) {

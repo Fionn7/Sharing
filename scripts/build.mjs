@@ -17,7 +17,6 @@ const SRC = path.join(ROOT, 'src');
 const PUBLIC = path.join(ROOT, 'public');
 
 const SITE_URL = (process.env.SITE_URL || 'https://fionn7sharing.site').replace(/\/+$/, '');
-const YEAR = new Date().getFullYear();
 
 function readWranglerVar(name, fallback) {
   try {
@@ -56,7 +55,6 @@ function build() {
   const notFoundTemplate = fs.readFileSync(path.join(SRC, '404.template.html'), 'utf8');
 
   const home = homeTemplate
-    .replaceAll('{{YEAR}}', String(YEAR))
     .replaceAll('{{SITE_URL}}', SITE_URL)
     .replaceAll('{{MAX_UPLOAD_MB}}', escapeHtml(MAX_UPLOAD_MB))
     .replaceAll('{{MAX_UPLOAD_LABEL}}', escapeHtml(MAX_UPLOAD_LABEL));
