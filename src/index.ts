@@ -13,6 +13,11 @@ const LIBRARY_PREFIX = 'library/';
 const COOKIE_NAME = 'sharing_admin';
 const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
 const SHARE_TTL_HOURS = [1, 24, 72, 168];
+const DEFAULT_MAX_UPLOAD_MB = 10240;
+const MAX_UPLOAD_LIMIT_MB = 10240;
+const SINGLE_UPLOAD_MAX_MB = 100;
+const MULTIPART_PART_SIZE = 32 * 1024 * 1024;
+const MULTIPART_MAX_PARTS = 10000;
 const encoder = new TextEncoder();
 
 const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg', 'avif']);
@@ -142,8 +147,8 @@ function mimeFor(ext: string): string {
 
 function maxUploadMB(env: Env): number {
   const parsed = Number(env.MAX_UPLOAD_MB);
-  if (!Number.isFinite(parsed) || parsed <= 0) return 100;
-  return Math.min(Math.max(Math.floor(parsed), 1), 500);
+  if (!Number.isFinite(parsed) || parsed <= 0) return DEFAULT_MAX_UPLOAD_MB;
+  return Math.min(Math.max(Math.floor(parsed), 1), MAX_UPLOAD_LIMIT_MB);
 }
 
 function libraryIsPublic(env: Env): boolean {
@@ -192,7 +197,7 @@ function htmlError(status: number, title: string, message: string): Response {
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f3f3">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#202020">
 <title>${escapeHtml(title)} · Sharing</title>
-<link rel="stylesheet" href="/assets/styles.css?v=9">
+<link rel="stylesheet" href="/assets/styles.css?v=10">
 </head>
 <body class="error-page">
 <main class="error-card">
@@ -474,7 +479,10 @@ async function handleUpload(request: Request, env: Env): Promise<Response> {
   const limitMB = maxUploadMB(env);
   const declared = Number(request.headers.get('content-length') || '');
   if (Number.isFinite(declared) && declared > limitMB * 1024 * 1024) {
-    return json({ ok: false, message: `文件超过 ${limitMB} MB 上限，请压缩或拆分后再上传。` }, 413);
+    return json({ ok: false, message: `文件超过 ${formatBytes(limitMB * 1024 * 1024)} 上限，请压缩或拆分后再上传。` }, 413);
+  }
+  if (Number.isFinite(declared) && declared > SINGLE_UPLOAD_MAX_MB * 1024 * 1024) {
+    return json({ ok: false, message: `单次直传上限为 ${SINGLE_UPLOAD_MAX_MB} MB；大文件请使用分片上传（网页会自动处理）。` }, 413);
   }
   const name = sanitizeDisplayName(url.searchParams.get('name') || '');
   if (!name) return json({ ok: false, message: '缺少有效的文件名' }, 400);
@@ -515,6 +523,153 @@ async function handleUpload(request: Request, env: Env): Promise<Response> {
   } catch (error) {
     console.error('upload failed', error instanceof Error ? error.message : error);
     return json({ ok: false, message: '上传失败，请稍后重试。' }, 500);
+  }
+}
+
+function uploadIdIsValid(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= 1024
+    && /^[A-Za-z0-9+/=_.:-]+$/.test(value);
+}
+
+async function handleMultipartStart(request: Request, env: Env): Promise<Response> {
+  if (!env.FILES) return json({ ok: false, message: 'R2 存储尚未绑定（请检查 FILES binding）' }, 500);
+  let body: any;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ ok: false, message: '请求格式不正确' }, 400);
+  }
+  const name = sanitizeDisplayName(body?.name || '');
+  if (!name) return json({ ok: false, message: '缺少有效的文件名' }, 400);
+  const size = Number(body?.size);
+  if (!Number.isSafeInteger(size) || size <= 0) return json({ ok: false, message: '文件大小无效' }, 400);
+  const limitMB = maxUploadMB(env);
+  if (size > limitMB * 1024 * 1024) {
+    return json({ ok: false, message: `文件超过 ${formatBytes(limitMB * 1024 * 1024)} 上限，请压缩或拆分后再上传。` }, 413);
+  }
+
+  const ext = extOf(name);
+  const key = `${LIBRARY_PREFIX}${crypto.randomUUID()}${ext ? `.${ext}` : ''}`;
+  const headerType = String(body?.type || '').split(';')[0].trim().toLowerCase();
+  const contentType = isValidMime(headerType) ? headerType : mimeFor(ext);
+  const uploadedAt = new Date().toISOString();
+  try {
+    const upload = await env.FILES.createMultipartUpload(key, {
+      httpMetadata: { contentType },
+      customMetadata: {
+        name: encodeURIComponent(name),
+        uploadedAt,
+        expectedSize: String(size),
+      },
+    });
+    return json({
+      ok: true,
+      key,
+      uploadId: upload.uploadId,
+      partSize: MULTIPART_PART_SIZE,
+      name,
+    });
+  } catch (error) {
+    console.error('multipart start failed', error instanceof Error ? error.message : error);
+    return json({ ok: false, message: '开始分片上传失败，请稍后重试。' }, 500);
+  }
+}
+
+async function handleMultipartPart(request: Request, env: Env): Promise<Response> {
+  if (!env.FILES) return json({ ok: false, message: 'R2 存储尚未绑定（请检查 FILES binding）' }, 500);
+  const url = new URL(request.url);
+  const key = rawFileKey(url.searchParams.get('key'));
+  const uploadId = url.searchParams.get('uploadId');
+  const partNumber = Number(url.searchParams.get('partNumber'));
+  if (!key) return json({ ok: false, message: '无效的文件标识' }, 400);
+  if (!uploadIdIsValid(uploadId)) return json({ ok: false, message: '无效的上传会话' }, 400);
+  if (!Number.isInteger(partNumber) || partNumber < 1 || partNumber > MULTIPART_MAX_PARTS) {
+    return json({ ok: false, message: '无效的分片编号' }, 400);
+  }
+  if (!request.body) return json({ ok: false, message: '没有收到分片内容' }, 400);
+  const declared = Number(request.headers.get('content-length') || '');
+  if (Number.isFinite(declared) && declared > MULTIPART_PART_SIZE) {
+    return json({ ok: false, message: '分片大小超过上限' }, 413);
+  }
+  try {
+    const upload = env.FILES.resumeMultipartUpload(key, uploadId);
+    const part = await upload.uploadPart(partNumber, request.body);
+    return json({ ok: true, part: { partNumber: part.partNumber, etag: part.etag } });
+  } catch (error) {
+    console.error('multipart part failed', error instanceof Error ? error.message : error);
+    return json({ ok: false, message: '分片上传失败，请重试。' }, 500);
+  }
+}
+
+async function handleMultipartComplete(request: Request, env: Env): Promise<Response> {
+  if (!env.FILES) return json({ ok: false, message: 'R2 存储尚未绑定（请检查 FILES binding）' }, 500);
+  let body: any;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ ok: false, message: '请求格式不正确' }, 400);
+  }
+  const key = rawFileKey(body?.key);
+  const uploadId = body?.uploadId;
+  if (!key) return json({ ok: false, message: '无效的文件标识' }, 400);
+  if (!uploadIdIsValid(uploadId)) return json({ ok: false, message: '无效的上传会话' }, 400);
+  const rawParts = Array.isArray(body?.parts) ? body.parts : [];
+  if (rawParts.length === 0 || rawParts.length > MULTIPART_MAX_PARTS) {
+    return json({ ok: false, message: '分片列表无效' }, 400);
+  }
+  const parts: Array<{ partNumber: number; etag: string }> = [];
+  for (const item of rawParts) {
+    const partNumber = Number(item?.partNumber);
+    const etag = typeof item?.etag === 'string' ? item.etag.trim() : '';
+    if (!Number.isInteger(partNumber) || partNumber < 1 || partNumber > MULTIPART_MAX_PARTS || !etag || etag.length > 256) {
+      return json({ ok: false, message: '分片列表无效' }, 400);
+    }
+    parts.push({ partNumber, etag });
+  }
+  parts.sort((a, b) => a.partNumber - b.partNumber);
+  for (let index = 0; index < parts.length; index += 1) {
+    if (parts[index].partNumber !== index + 1) {
+      return json({ ok: false, message: '分片编号不连续，请重新上传。' }, 400);
+    }
+  }
+  try {
+    const upload = env.FILES.resumeMultipartUpload(key, uploadId);
+    const object = await upload.complete(parts);
+    // R2's complete() result does not always include customMetadata; read the
+    // stored object back so the name/uploadedAt and size check are reliable.
+    const stored = await env.FILES.head(key).catch(() => null);
+    const verified = stored || object;
+    const meta = verified.customMetadata || object.customMetadata || {};
+    const expected = Number(meta.expectedSize ?? meta.expectedsize);
+    if (Number.isFinite(expected) && expected > 0 && Number(verified.size) !== expected) {
+      await env.FILES.delete(key).catch(() => {});
+      return json({ ok: false, message: '分片数据不完整，请重新上传。' }, 400);
+    }
+    return json({ ok: true, file: fileFromObject(verified) });
+  } catch (error) {
+    console.error('multipart complete failed', error instanceof Error ? error.message : error);
+    return json({ ok: false, message: '完成分片上传失败，请重试。' }, 500);
+  }
+}
+
+async function handleMultipartAbort(request: Request, env: Env): Promise<Response> {
+  if (!env.FILES) return json({ ok: false, message: 'R2 存储尚未绑定（请检查 FILES binding）' }, 500);
+  let body: any;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ ok: false, message: '请求格式不正确' }, 400);
+  }
+  const key = rawFileKey(body?.key);
+  const uploadId = body?.uploadId;
+  if (!key) return json({ ok: false, message: '无效的文件标识' }, 400);
+  if (!uploadIdIsValid(uploadId)) return json({ ok: false, message: '无效的上传会话' }, 400);
+  try {
+    await env.FILES.resumeMultipartUpload(key, uploadId).abort();
+    return json({ ok: true });
+  } catch (error) {
+    console.error('multipart abort failed', error instanceof Error ? error.message : error);
+    return json({ ok: false, message: '取消分片上传失败。' }, 500);
   }
 }
 
@@ -781,6 +936,28 @@ export default {
       if ((legacyNoteUrl || pathname === '/feed.xml') && (method === 'GET' || method === 'HEAD')) {
         const target = new URL(legacyNoteUrl ? '/#library' : '/', url);
         return Response.redirect(target.toString(), 301);
+      }
+
+      if (pathname.startsWith('/api/upload/multipart/')) {
+        if (!(await isAdmin(request, env))) return json({ ok: false, code: 'UNAUTHORIZED', message: '请先登录管理员账号。' }, 401);
+        if (!isSameOrigin(request)) return json({ ok: false, message: '跨站请求被拒绝。' }, 403);
+        if (pathname === '/api/upload/multipart/start') {
+          if (method !== 'POST') return json({ ok: false, message: 'Method Not Allowed' }, 405, { Allow: 'POST' });
+          return handleMultipartStart(request, env);
+        }
+        if (pathname === '/api/upload/multipart/part') {
+          if (method !== 'PUT') return json({ ok: false, message: 'Method Not Allowed' }, 405, { Allow: 'PUT' });
+          return handleMultipartPart(request, env);
+        }
+        if (pathname === '/api/upload/multipart/complete') {
+          if (method !== 'POST') return json({ ok: false, message: 'Method Not Allowed' }, 405, { Allow: 'POST' });
+          return handleMultipartComplete(request, env);
+        }
+        if (pathname === '/api/upload/multipart/abort') {
+          if (method !== 'POST') return json({ ok: false, message: 'Method Not Allowed' }, 405, { Allow: 'POST' });
+          return handleMultipartAbort(request, env);
+        }
+        return json({ ok: false, message: '接口不存在' }, 404);
       }
 
       if (pathname === '/api/upload' && method === 'POST') {

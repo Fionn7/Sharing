@@ -20,8 +20,9 @@ bucket_name = "sharing-files"
 # 公开资料库：true = 所有访客都能浏览/预览/下载；
 # 设为 "false" 则仅管理员或持有有效分享链接的人可以访问文件。
 LIBRARY_PUBLIC = "true"
-# 单文件上传上限（MB）。Cloudflare Workers 免费套餐请求体上限约 100MB
-MAX_UPLOAD_MB = "100"
+# 单文件上传上限（MB）；10240 MB = 10 GB。大文件走 R2 分片上传，每片 32 MiB。
+# 小文件（≤100 MB）仍走 /api/upload 直传；超过 32 MiB 的前端自动切到分片。
+MAX_UPLOAD_MB = "10240"
 # 分享链接始终使用正式域名（即使管理员从 workers.dev 预览地址生成）
 SITE_URL = "https://fionn7sharing.site"
 

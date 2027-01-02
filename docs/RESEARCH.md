@@ -27,7 +27,7 @@
 | `customMetadata` / `httpMetadata` 存文件名、类型、日期 | 对象 key 使用无法猜测的 UUID；原始文件名（URI 编码）与上传时间放在 `customMetadata`，`contentType` 放在 `httpMetadata` |
 | 预览需要 206 / `Content-Range` | 自行解析单段 `Range`，`FILES.get(key, { range: { offset, length } })`，返回 206 / 416 |
 | 条件请求可用 `onlyIf` | 暂未使用；设置了 `ETag` 与 `Accept-Ranges` |
-| 大文件分片、预签名直传 | 当前单文件上限 100 MB（Workers 请求体限制），走 Worker 流式上传；更大的文件后续改 S3 预签名 |
+| 大文件分片、预签名直传 | 采用 R2 原生 multipart（Workers binding）：≤32 MiB 直传，更大文件自动按 32 MiB/片上传，单文件上限 10 GB。没有采用 S3 预签名，因为需要另外管理 R2 Access Key 与桶 CORS；分片走现有管理员会话，每片仍受 Workers 请求体限制保护 |
 | 静态资源走 Workers Static Assets | 首页、CSS/JS/图片全部由 `[assets]` 直接提供；字体使用系统 Segoe UI，无需下载；Worker 处理 API、下载、预览、分享页与旧手记链接跳转 |
 | 分享 token / 下载计数放 D1 / KV | 当前分享 token 为无状态 HMAC；文件元数据随 R2 对象保存。若将来需要“单独撤销链接 / 计数 / 全文检索”，再引入 D1 或 KV |
 | 不要把私密桶挂公开域名，不要开放整桶列表 | 桶完全私有；Worker 的 `/api/files` 只返回资料列表，不暴露 R2 凭证或桶地址 |
@@ -43,9 +43,9 @@
 
 ### 免费额度提醒（个人站通常足够）
 
-- Workers 免费：100,000 请求/日、10 ms CPU、128 MB 内存、50 次 subrequest/请求、请求体 100 MB；博客外壳走静态资源可避免整页渲染占用 CPU。
+- Workers 免费：100,000 请求/日、10 ms CPU、128 MB 内存、50 次 subrequest/请求、请求体 100 MB；博客外壳走静态资源可避免整页渲染占用 CPU。10 GB 文件按 32 MiB 分片约 320 个请求，每片单独进入 Worker 并调用一次 R2 `uploadPart`，避开单次请求体上限。
 - R2 免费：10 GB-month 标准存储、1M Class A（写/列/复制等）、10M Class B（读等）、出网免费。List、Put、分片、条件 Put 都算 Class A；Get/Head 算 Class B；Delete 免费。价格与额度会调整，部署前以官网为准。
-- 上传入口已经限制为管理员且单文件 ≤100 MB；仍建议在 Cloudflare 为 `/api/login`、`/api/upload` 配置 Rate Limiting，避免密码泄露后额度被刷。
+- 上传入口限制为管理员、单文件上限 10 GB；直传接口 `/api/upload` 仍限 100 MB，分片接口每片 32 MiB。仍建议在 Cloudflare 为 `/api/login`、`/api/upload*` 配置 Rate Limiting，避免密码泄露后额度被刷；R2 免费层的 10 GB-month 存储额度也要留意，一个 10 GB 文件就会占满。
 
 ---
 
@@ -63,7 +63,7 @@
 
 取舍：
 
-- 没有直接引入任何网盘项目。它们多数是“文件管理器”产品，默认界面偏工具后台；并且引入 D1、React、分片上传会显著增加部署和权限复杂度。后来只借鉴它们的交互方式，自己保留轻量的 Worker + R2 架构。
+- 没有直接引入任何网盘项目。它们多数是“文件管理器”产品，默认界面偏工具后台；引入 D1、React 会显著增加部署和权限复杂度。后来只借鉴它们的交互方式，自己保留轻量的 Worker + R2 架构；大文件分片最终使用 R2 原生 multipart（每片 32 MiB、上限 10 GB），没有引入外部网盘或 R2 S3 凭证。
 - 吸收的交互与数据模型：短期签名分享、R2 对象元数据、对象 key 与显示名分离、私有桶 + Worker 代理、Range 预览、管理员上传区。
 - **License 注意**：Cloudflare-ioDrive 为 GPL-3.0；本项目没有复制其代码。其余候选多为 MIT，可参考但不必照搬。
 
@@ -230,6 +230,9 @@ DSH 侧用配置型 bundle 插入 `@deepseek-ai/dsh-mcp-client`。最小只读�
 - Cloudflare R2 Workers API：<https://developers.cloudflare.com/r2/api/workers/workers-api-reference/>
 - R2 使用示例：<https://developers.cloudflare.com/r2/api/workers/workers-api-usage/>
 - R2 限制：<https://developers.cloudflare.com/r2/platform/limits/>
+- R2 上传对象与 multipart 限制：<https://developers.cloudflare.com/r2/objects/upload-objects/>
+- R2 multipart 对象：<https://developers.cloudflare.com/r2/objects/multipart-objects/>
+- R2 Workers API（`createMultipartUpload` / `uploadPart` / `complete`）：<https://developers.cloudflare.com/r2/api/workers/workers-api-reference/>
 - R2 价格：<https://developers.cloudflare.com/r2/pricing/>
 - Workers 限制：<https://developers.cloudflare.com/workers/platform/limits/>
 - Workers Static Assets：<https://developers.cloudflare.com/workers/static-assets/>

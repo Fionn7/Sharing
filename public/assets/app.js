@@ -22,7 +22,7 @@ const state = {
   quickCleanup: null,
   viewMode: 'list',
   recentKeys: [],
-  maxUploadMB: 100,
+  maxUploadMB: 10240,
 };
 
 let previewModulePromise = null;
@@ -36,6 +36,7 @@ let hoverSuppressedUntil = 0;
 const VIEW_STORAGE_KEY = 'sharing:file-view';
 const RECENT_STORAGE_KEY = 'sharing:recent-files';
 const RECENT_LIMIT = 12;
+const MULTIPART_THRESHOLD = 32 * 1024 * 1024;
 const splitQuery = window.matchMedia('(min-width: 1200px)');
 const sidebarQuery = window.matchMedia('(max-width: 1023px)');
 const fineHoverQuery = window.matchMedia('(hover: hover) and (pointer: fine)');
@@ -79,7 +80,7 @@ function formatDate(iso) {
 
 function iconTag(kind, className = 'icon') {
   const safeKind = ICON_KINDS.has(kind) ? kind : 'file';
-  return `<svg class="${className}" aria-hidden="true"><use href="/assets/icons.svg?v=9#i-${safeKind}"></use></svg>`;
+  return `<svg class="${className}" aria-hidden="true"><use href="/assets/icons.svg?v=10#i-${safeKind}"></use></svg>`;
 }
 
 function iconButton(action, file, label, icon, extra = '') {
@@ -243,7 +244,7 @@ function setAdminState(admin) {
     toggle.setAttribute('aria-label', state.admin ? '已登录，前往上传区' : '管理员登录');
     toggle.title = state.admin ? '管理' : '管理员登录';
     const use = toggle.querySelector('use');
-    if (use) use.setAttribute('href', state.admin ? '/assets/icons.svg?v=9#i-unlock' : '/assets/icons.svg?v=9#i-lock');
+    if (use) use.setAttribute('href', state.admin ? '/assets/icons.svg?v=10#i-unlock' : '/assets/icons.svg?v=10#i-lock');
   }
   const hint = $('#libraryHint');
   if (hint) hint.textContent = state.admin ? '已登录：可上传、分享或删除文件' : '点击文件预览，图标可下载';
@@ -255,7 +256,7 @@ function syncDriveNote() {
   if (!note) return;
   note.textContent = state.admin
     ? '已登录，可以上传、分享或删除文件。'
-    : `登录后可以上传、分享或删除文件；单个文件最大 ${state.maxUploadMB} MB。`;
+    : `登录后可以上传、分享或删除文件；单个文件最大 ${formatBytes(state.maxUploadMB * 1024 * 1024)}。`;
 }
 
 function openLoginDialog() {
@@ -665,7 +666,7 @@ function updateFullscreenUi(dialog) {
   button.setAttribute('aria-label', fullscreen ? '退出全屏' : '全屏预览');
   button.title = fullscreen ? '退出全屏' : '全屏';
   const use = button.querySelector('use');
-  if (use) use.setAttribute('href', fullscreen ? '/assets/icons.svg?v=9#i-collapse' : '/assets/icons.svg?v=9#i-expand');
+  if (use) use.setAttribute('href', fullscreen ? '/assets/icons.svg?v=10#i-collapse' : '/assets/icons.svg?v=10#i-expand');
 }
 
 function previewLoadingMarkup() {
@@ -678,7 +679,7 @@ function previewLoadErrorMarkup(file) {
 
 function loadPreviewModule() {
   if (!previewModulePromise) {
-    previewModulePromise = import('./preview.js?v=9').catch((error) => {
+    previewModulePromise = import('./preview.js?v=10').catch((error) => {
       previewModulePromise = null;
       throw error;
     });
@@ -1035,20 +1036,117 @@ function uploadWithProgress(file, onProgress) {
   });
 }
 
+function uploadPartWithProgress(file, session, partNumber, start, end, onProgress) {
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', `/api/upload/multipart/part?key=${encodeURIComponent(session.key)}&uploadId=${encodeURIComponent(session.uploadId)}&partNumber=${partNumber}`);
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.timeout = 60 * 60 * 1000;
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && onProgress) {
+        const loaded = start + Math.min(event.loaded, event.total);
+        onProgress(Math.min(1, loaded / file.size));
+      }
+    };
+    xhr.onload = () => {
+      let payload = null;
+      try { payload = JSON.parse(xhr.responseText); } catch { /* ignore */ }
+      const ok = xhr.status >= 200 && xhr.status < 300 && payload && payload.ok === true;
+      resolve({
+        status: xhr.status,
+        ok,
+        payload,
+        etag: payload && payload.part ? payload.part.etag : '',
+        message: (payload && payload.message) || (xhr.status === 0 ? '网络异常' : `分片上传失败（HTTP ${xhr.status}）`),
+      });
+    };
+    xhr.onerror = () => resolve({ status: 0, ok: false, payload: null, message: '网络中断，分片上传失败' });
+    xhr.ontimeout = () => resolve({ status: 0, ok: false, payload: null, message: '分片上传超时，请重试' });
+    xhr.onabort = () => resolve({ status: 0, ok: false, payload: null, message: '上传已取消' });
+    xhr.send(file.slice(start, end));
+  });
+}
+
+async function abortMultipartUpload(session) {
+  if (!session || !session.key || !session.uploadId) return;
+  try {
+    await fetch('/api/upload/multipart/abort', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: session.key, uploadId: session.uploadId }),
+    });
+  } catch { /* best-effort cleanup; incomplete uploads also expire on R2 */ }
+}
+
+async function uploadMultipartWithProgress(file, onProgress) {
+  let session = null;
+  try {
+    const started = await apiJson('/api/upload/multipart/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: file.name, size: file.size, type: file.type || 'application/octet-stream' }),
+    });
+    session = {
+      key: started.key,
+      uploadId: started.uploadId,
+      partSize: Number(started.partSize) || 32 * 1024 * 1024,
+    };
+    const parts = [];
+    let offset = 0;
+    while (offset < file.size) {
+      const end = Math.min(file.size, offset + session.partSize);
+      const partNumber = parts.length + 1;
+      let result = null;
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        result = await uploadPartWithProgress(file, session, partNumber, offset, end, onProgress);
+        if (result.ok) break;
+        const retryable = result.status === 0 || result.status === 408 || result.status === 429 || result.status >= 500;
+        if (!retryable || attempt === 3) break;
+        await new Promise((resolve) => window.setTimeout(resolve, 600 * attempt));
+      }
+      if (!result || !result.ok) {
+        await abortMultipartUpload(session);
+        return result || { status: 0, ok: false, payload: null, message: '分片上传失败，请重试' };
+      }
+      parts.push({ partNumber, etag: result.etag });
+      offset = end;
+      if (onProgress) onProgress(offset / file.size);
+    }
+    const completed = await apiJson('/api/upload/multipart/complete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: session.key, uploadId: session.uploadId, parts }),
+    });
+    return { status: 200, ok: true, payload: completed };
+  } catch (error) {
+    await abortMultipartUpload(session);
+    return {
+      status: error instanceof ApiError ? error.status : 0,
+      ok: false,
+      payload: error && error.payload ? error.payload : null,
+      message: error instanceof Error ? error.message : '分片上传失败，请重试',
+    };
+  }
+}
+
 async function runUpload(file, ui) {
   ui.item.classList.remove('is-error', 'is-done');
   ui.actions.replaceChildren();
   ui.bar.style.width = '0%';
   ui.pct.textContent = '0%';
-  ui.status.textContent = `准备上传 · ${formatBytes(file.size)}`;
-
-  const result = await uploadWithProgress(file, (ratio) => {
+  const multipart = file.size > MULTIPART_THRESHOLD;
+  ui.status.textContent = `${multipart ? '准备分片上传' : '准备上传'} · ${formatBytes(file.size)}`;
+  const onProgress = (ratio) => {
     const percent = Math.min(100, Math.round(ratio * 100));
     ui.bar.style.width = `${percent}%`;
     ui.pct.textContent = `${percent}%`;
     if (percent >= 100) ui.status.textContent = '正在保存…';
     else ui.status.textContent = `正在上传 · ${formatBytes(file.size * ratio)} / ${formatBytes(file.size)}`;
-  });
+  };
+  const result = multipart
+    ? await uploadMultipartWithProgress(file, onProgress)
+    : await uploadWithProgress(file, onProgress);
 
   if (result.ok) {
     ui.item.classList.add('is-done');
@@ -1095,7 +1193,7 @@ async function uploadFiles(fileList) {
   }
   for (const file of files) {
     if (file.size > state.maxUploadMB * 1024 * 1024) {
-      toast(`「${file.name}」超过 ${state.maxUploadMB} MB 上限，请压缩或拆分后再上传`, 'error', 4500);
+      toast(`「${file.name}」超过 ${formatBytes(state.maxUploadMB * 1024 * 1024)} 上限，请压缩或拆分后再上传`, 'error', 4500);
       continue;
     }
     const ui = createUploadItem(file);
@@ -1109,7 +1207,7 @@ async function uploadFiles(fileList) {
 
 function bindEvents() {
   const body = document.body;
-  state.maxUploadMB = Number(body.dataset.maxUploadMb) || 100;
+  state.maxUploadMB = Number(body.dataset.maxUploadMb) || 10240;
 
   const adminToggle = $('#adminToggle');
   adminToggle?.addEventListener('click', () => {

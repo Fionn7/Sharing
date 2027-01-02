@@ -46,6 +46,7 @@ async function main() {
     const data = await response.json();
     assert.equal(data.storage, 'cloudflare-r2');
     assert.equal(data.r2Bound, true);
+    assert.equal(data.maxUploadMB, 10240);
   });
 
   await check('session is anonymous before login', async () => {
@@ -61,6 +62,14 @@ async function main() {
   await check('anonymous upload is rejected', async () => {
     const response = await api('/api/upload?name=x.txt', {
       method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: 'x',
+    });
+    assert.equal(response.status, 401);
+  });
+
+  await check('anonymous multipart upload is rejected', async () => {
+    const response = await api('/api/upload/multipart/start', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'x.txt', size: 10 }),
     });
     assert.equal(response.status, 401);
   });
@@ -217,6 +226,48 @@ async function main() {
     assert.equal((await download.arrayBuffer()).byteLength, 5);
     const del = await api(`/api/files/${encodeURIComponent(binKey)}`, { method: 'DELETE' });
     assert.equal(del.status, 200);
+  });
+
+  await check('multipart upload completes a file', async () => {
+    const payload = 'Sharing multipart smoke test\n';
+    const bytes = Buffer.byteLength(payload);
+    const name = `分片测试-${Date.now()}.txt`;
+    const startResponse = await api('/api/upload/multipart/start', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, size: bytes, type: 'text/plain' }),
+    });
+    const started = await startResponse.json();
+    assert.equal(startResponse.status, 200, JSON.stringify(started));
+    assert.equal(started.ok, true);
+    assert.equal(started.partSize, 32 * 1024 * 1024);
+    const partResponse = await api(`/api/upload/multipart/part?key=${encodeURIComponent(started.key)}&uploadId=${encodeURIComponent(started.uploadId)}&partNumber=1`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: payload,
+    });
+    const part = await partResponse.json();
+    assert.equal(partResponse.status, 200, JSON.stringify(part));
+    assert.ok(part.part && part.part.etag, 'missing part etag');
+    const completeResponse = await api('/api/upload/multipart/complete', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: started.key, uploadId: started.uploadId, parts: [part.part] }),
+    });
+    const completed = await completeResponse.json();
+    assert.equal(completeResponse.status, 200, JSON.stringify(completed));
+    assert.equal(completed.file.size, bytes);
+    assert.equal(completed.file.name, name);
+    const list = await (await api('/api/files')).json();
+    assert.ok(list.files.some((item) => item.key === started.key), 'multipart file missing from list');
+    const del = await api(`/api/files/${encodeURIComponent(started.key)}`, { method: 'DELETE' });
+    assert.equal(del.status, 200);
+  });
+
+  await check('upload limit rejects files over 10 GB', async () => {
+    const response = await api('/api/upload/multipart/start', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'over-limit.bin', size: 10240 * 1024 * 1024 + 1 }),
+    });
+    assert.equal(response.status, 413);
+    const data = await response.json();
+    assert.match(data.message, /10 GB/);
   });
 
   await check('path traversal and malformed keys are rejected', async () => {

@@ -28,7 +28,17 @@ function readWranglerVar(name, fallback) {
     return fallback;
   }
 }
-const MAX_UPLOAD_MB = process.env.MAX_UPLOAD_MB || readWranglerVar('MAX_UPLOAD_MB', '100');
+const MAX_UPLOAD_MB = process.env.MAX_UPLOAD_MB || readWranglerVar('MAX_UPLOAD_MB', '10240');
+
+function uploadLimitLabel(mb) {
+  const value = Number(mb);
+  if (Number.isFinite(value) && value >= 1024) {
+    const gb = value / 1024;
+    return `${Number.isInteger(gb) ? gb : gb.toFixed(1)} GB`;
+  }
+  return `${mb} MB`;
+}
+const MAX_UPLOAD_LABEL = uploadLimitLabel(MAX_UPLOAD_MB);
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => (
@@ -48,7 +58,8 @@ function build() {
   const home = homeTemplate
     .replaceAll('{{YEAR}}', String(YEAR))
     .replaceAll('{{SITE_URL}}', SITE_URL)
-    .replaceAll('{{MAX_UPLOAD_MB}}', escapeHtml(MAX_UPLOAD_MB));
+    .replaceAll('{{MAX_UPLOAD_MB}}', escapeHtml(MAX_UPLOAD_MB))
+    .replaceAll('{{MAX_UPLOAD_LABEL}}', escapeHtml(MAX_UPLOAD_LABEL));
   assertNoPlaceholders(home, 'index.html');
 
   fs.mkdirSync(PUBLIC, { recursive: true });

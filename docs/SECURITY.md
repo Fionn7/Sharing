@@ -31,14 +31,14 @@
   - 7 天有效；
   - 值是 `${expires}.HMAC-SHA256("sharing-admin-session:${expires}")`，使用 `ADMIN_PASSWORD` 作为 HMAC 密钥 —— 改密码即让所有旧会话失效。
 - 密码比较先做 SHA-256 再做固定时间异或比较；失败延迟 350 ms（建议再配 Cloudflare Rate Limiting）。
-- 所有写接口（上传、删除、创建分享）都要求有效 Cookie + 同源 `Origin` 校验；`SameSite=Lax` 作为第二层 CSRF 防护。
+- 所有写接口（直传、分片上传、删除、创建分享）都要求有效 Cookie + 同源 `Origin` 校验；`SameSite=Lax` 作为第二层 CSRF 防护。
 - 未授权 API 返回 401 JSON；管理状态通过 `/api/session` 查询，不泄露任何密钥。
 
 ### 存储与文件访问
 
 - R2 桶保持私有（不绑定公开域名）；Worker 通过 `FILES` 绑定访问。
 - 对象 key 是 `library/<UUID>[.ext]`，不包含用户文件名；原始文件名（URI 编码）与上传时间存 `customMetadata`。
-- 上传：仅管理员；默认单文件 100 MB；空文件名/非法 Content-Length/超限会被拒绝；`Content-Type` 需通过白名单正则。
+- 上传：仅管理员，单文件上限 10 GB；直传接口 `/api/upload` 限 100 MB，>32 MiB 的文件由页面自动改用 R2 分片（32 MiB/片）。空文件名/非法 Content-Length/超限会被拒绝；`Content-Type` 需通过白名单正则。分片接口 `start` / `part` / `complete` / `abort` 都校验管理员 Cookie 与同源；`part` 限制每片 32 MiB，`complete` 校验分片编号连续且实际对象大小等于开始时的 `expectedSize`，大小不符会删除对象并拒绝；失败时前端调用 `abort`。未完成的分片 R2 默认 7 天后自动清理。
 - 列表：公开模式下任何人可读；`LIBRARY_PUBLIC=false` 时仅管理员可读，文件下载/预览需管理员或有效分享签名。
 - 分享：
   - `SHARE_SECRET` 必填，缺失时分享功能返回 503；
@@ -105,9 +105,9 @@
 
 - 只有单管理员密码，没有 2FA、账户体系或登录审计；忘记密码需在 Cloudflare 重新 `wrangler secret put ADMIN_PASSWORD`。
 - 分享链接是无状态 bearer token，无法“单独提前撤销某一条”；删除文件或轮换 `SHARE_SECRET` 才会失效。
-- 公开模式下，文件列表与文件本身是公开的；这是“博客资料库”的产品选择，不是漏洞。需要私密时把 `LIBRARY_PUBLIC` 设为 `"false"`。
+- 公开模式下，文件列表与文件本身是公开的；这是公开文件站的产品选择，不是漏洞。需要私密时把 `LIBRARY_PUBLIC` 设为 `"false"`。
 - 预览全部在浏览器本地完成：复杂 Word/PPT 的保真度受解析库限制；旧版二进制 `.doc` / `.ppt` 不提供在线预览；扫描版 PDF 没有文字层；大 Office 文件在低配设备上解析可能较慢。需要像素级还原时请下载后用 Office 打开。
-- 上传大小受 Workers 请求体限制（默认 100 MB）；大文件请改为 R2 S3 预签名直传。
+- Workers 单次请求体仍限 100 MB，所以大文件必须走 32 MiB 分片的 R2 multipart；直传 API 上限 100 MB，总单文件上限 10 GB。R2 免费层只有 10 GB-month 存储，上传接近 10 GB 的文件会占满免费额度。
 - 旧的 GitHub 仓库历史（含早期提交）可能仍保留已删除的文件；仅删除 Release 资产不够彻底，需评估是否需要清理历史或重建仓库。
 
 ## 5. 事件响应备忘

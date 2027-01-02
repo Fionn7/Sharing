@@ -20,13 +20,14 @@
 | 方面 | 之前 | 现在 |
 | --- | --- | --- |
 | 文件存储 | GitHub Releases / Contents | Cloudflare R2（私有桶 + Worker 代理） |
+| 上传上限 | 单次直传 100 MB | 单文件 **10 GB**：≤32 MiB 直传，更大自动走 R2 分片（32 MiB/片），单片重试、失败中止 |
 | 页面 | 深色玻璃拟态，单页文件工具 | Windows 11 / Edge 原生 Fluent 风格的文件管理界面：左侧栏 + 顶栏 + 文件工作区 |
 | 布局 | 顶部 Hero + 单列卡片 | 248px 左侧导航栏（工作区 / 分类 / 空间概览 / 上传）、吸顶顶栏（标题 / 搜索 / 视图 / 刷新 / 管理员）、主区文件表格；窄屏侧栏收成抽屉 |
 | 手记 | 手写/静态博客、RSS、独立文章页 | 已移除；旧 `/notes/*` 与 `/feed.xml` 301 跳转到首页 |
 | 文件预览 | PDF 用 iframe；Office 库从 jsDelivr / esm.sh 加载；Excel 工作表纵向堆叠 | PDF.js 自托管查看器；Office 库全部本地化；Excel 工作表标签、代码高亮、图片缩放、PDF 密码提示 |
 | 文件工作区 | 单一列表，点文件只能开全屏弹窗 | 桌面右侧速览（列表保留在旁）、列表/网格切换、最近使用筛选、悬停元数据卡；窄屏与移动端仍用全屏预览 |
 | 字体与图标 | Tailwind CDN、Font Awesome CDN、运行时生成 CSS | 自托管 CSS + 系统 Segoe UI 字体 + 内联 SVG 图标（无 webfont） |
-| 首页体积 | 约 960 KB、首屏加载 Excel/Word/PPT 解析库 | 首屏约 69 KiB（生产；本地约 48 KiB），无 webfont、无首屏大图；预览库仅在打开对应文件时加载 |
+| 首页体积 | 约 960 KB、首屏加载 Excel/Word/PPT 解析库 | 首屏约 70 KiB（生产；本地约 50 KiB），无 webfont、无首屏大图；预览库仅在打开对应文件时加载 |
 | 文案 | 偏抒情的模板化文案与示例手记 | 平实、具体的第一人称说明；界面统一使用“文件”，不再出现“手记 / 资料库” |
 | 后台 | 无鉴权，任何人可上传/删除/生成链接 | 管理员密码 + HttpOnly 签名 Cookie；写操作同源校验 |
 | 调试接口 | `/api/debug` 暴露 Token 前缀 | 已移除 |
@@ -63,7 +64,7 @@
 ├─ scripts/
 │  ├─ build.mjs                # 生成首页、404、sitemap、robots（并清理旧手记产物）
 │  ├─ copy-vendor.mjs          # 复制/打包预览库到 public/assets/vendor
-│  ├─ smoke-test.mjs           # API 端到端冒烟测试（23 项）
+│  ├─ smoke-test.mjs           # API 端到端冒烟测试（26 项，含分片上传）
 │  └─ migrate-github-to-r2.mjs # 旧 GitHub 文件 → R2 的一次性迁移脚本
 ├─ docs/
 │  ├─ DESIGN.md
@@ -94,7 +95,7 @@ npm run dev
 ADMIN_PASSWORD=sharing-local-dev-admin
 SHARE_SECRET=sharing-local-dev-share-secret
 LIBRARY_PUBLIC=true
-MAX_UPLOAD_MB=100
+MAX_UPLOAD_MB=10240
 ```
 
 其他命令：
@@ -106,7 +107,7 @@ npm run typecheck   # TypeScript 检查
 npm run test:api    # 需要先启动 npm run dev；默认使用 .dev.vars 里的管理员密码
 ```
 
-`npm run test:api` 覆盖：健康检查、匿名越权（上传/删除/分享/跨站请求）、登录、R2 上传与元数据、列表、文本预览、Range、下载/HEAD、416、分享页、篡改签名、非预览类型、路径穿越、删除与登出、旧手记与 RSS 地址跳转、静态资源与安全头。
+`npm run test:api` 覆盖：健康检查、匿名越权（直传/分片/删除/分享/跨站请求）、登录、R2 上传与元数据、列表、文本预览、Range、下载/HEAD、416、分享页、篡改签名、非预览类型、路径穿越、删除与登出、旧手记与 RSS 地址跳转、静态资源与安全头；另验证分片上传完成与超过 10 GB 时的拒绝。
 
 > 该测试默认站点处于 `LIBRARY_PUBLIC = "true"`（公开文件库）模式；切到私有模式后，请使用 `scripts/smoke-test.mjs` 中的管理员 Cookie 逻辑，或参考 `docs/SECURITY.md` 的私有模式验收项。
 
@@ -167,7 +168,7 @@ npm run test:api
 - 最近使用：打开预览或下载会记录到“最近”，最多保留 12 个；清除站点数据即可重置。
 - 网格在手机上自动减为两列；分类筛选、最近使用和空间概览都在抽屉里。
 - 管理员：点击右上角锁图标 → 输入密码 → 登录。此时才会出现上传区、分享与删除按钮。
-- 上传：点击或拖拽多个文件，XHR 展示真实上传进度；保存后列表自动刷新。
+- 上传：点击或拖拽多个文件，XHR 展示真实上传进度；保存后列表自动刷新。单文件上限 10 GB：≤32 MiB 直接上传，超过后自动切成 32 MiB 一片的 R2 分片上传；每片传完更新进度，单片失败最多重试 3 次，失败会中止本次分片。
 - 分享：在文件行点击分享图标 → 选择 1 小时 / 24 小时 / 3 天 / 7 天 → 生成签名链接。
 - 删除：会二次确认；删除后旧分享链接自动失效。
 - 支持在线预览：图片、PDF、文本/代码、音频、视频、Word（`.docx`）、Excel（`.xls` / `.xlsx`）、PowerPoint（`.pptx`）。
@@ -327,7 +328,8 @@ DSH 有一个官方可选插件「Change requests & worktrees / 变更请求与 
 ## 8. 已知限制与后续可做
 
 - 列表直接使用 R2 `list()`（单次最多 1000 个对象并自动翻页），目前适合几十到几百个文件；如果未来需要全文搜索、下载计数、缩略图或权限分级，建议把索引放进 D1 或 KV，R2 只存字节。
-- 单文件上限默认 100 MB（Cloudflare Workers 免费/Pro 请求体限制）；超过上限的大文件应改为 R2 S3 预签名直传，Worker 只签发 URL。
+- 单文件上限 10 GB（`MAX_UPLOAD_MB = 10240`）。≤32 MiB 走直传；更大的文件自动走 R2 分片上传（32 MiB/片）。直传接口 `/api/upload` 仍限制 100 MB，因为 Workers 单次请求体有上限；分片接口每片 32 MiB，绕过该限制。分片上传经 Worker 绑定调用 R2 的 multipart API，每个分片都会校验管理员会话与同源请求，完成时核对实际大小与开始时声明的大小；失败会主动 abort，未完成的分片 R2 默认 7 天后自动清理。
+- R2 免费层只有 10 GB-month 标准存储：上传一个接近 10 GB 的文件会占满免费存储额度（并影响现有文件）；需要长期存放大文件时请先确认 R2 套餐。
 - 分享链接没有“提前撤销单个链接”的服务端列表；删除文件或轮换 `SHARE_SECRET` 会让所有相关链接失效。若需要单链接撤销/下载次数限制，可加 D1/KV 记录。
 - 登录接口只有 350 ms 失败延迟；建议在 Cloudflare Dashboard 为 `/api/login` 配 Rate Limiting 规则，或启用 Cloudflare Access / Turnstile。
 - 字体使用系统 Segoe UI / Microsoft YaHei，不下载 webfont；在非 Windows 系统会回退到 system-ui，视觉细节会略有不同。
