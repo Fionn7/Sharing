@@ -80,7 +80,7 @@ function formatDate(iso) {
 
 function iconTag(kind, className = 'icon') {
   const safeKind = ICON_KINDS.has(kind) ? kind : 'file';
-  return `<svg class="${className}" aria-hidden="true"><use href="/assets/icons.svg?v=17#i-${safeKind}"></use></svg>`;
+  return `<svg class="${className}" aria-hidden="true"><use href="/assets/icons.svg?v=18#i-${safeKind}"></use></svg>`;
 }
 
 function iconButton(action, file, label, icon, extra = '') {
@@ -277,7 +277,7 @@ function setAdminState(admin) {
     toggle.setAttribute('aria-label', state.admin ? '已登录，前往上传区' : '管理员登录');
     toggle.title = state.admin ? '管理' : '管理员登录';
     const use = toggle.querySelector('use');
-    if (use) use.setAttribute('href', state.admin ? '/assets/icons.svg?v=17#i-unlock' : '/assets/icons.svg?v=17#i-lock');
+    if (use) use.setAttribute('href', state.admin ? '/assets/icons.svg?v=18#i-unlock' : '/assets/icons.svg?v=18#i-lock');
   }
   const hint = $('#libraryHint');
   if (hint) hint.textContent = state.admin ? '已登录：可上传、分享或删除文件' : '点击文件预览，图标可下载';
@@ -700,7 +700,7 @@ function updateFullscreenUi(dialog) {
   button.setAttribute('aria-label', fullscreen ? '退出全屏' : '全屏预览');
   button.title = fullscreen ? '退出全屏' : '全屏';
   const use = button.querySelector('use');
-  if (use) use.setAttribute('href', fullscreen ? '/assets/icons.svg?v=17#i-collapse' : '/assets/icons.svg?v=17#i-expand');
+  if (use) use.setAttribute('href', fullscreen ? '/assets/icons.svg?v=18#i-collapse' : '/assets/icons.svg?v=18#i-expand');
 }
 
 function previewLoadingMarkup() {
@@ -713,7 +713,7 @@ function previewLoadErrorMarkup(file) {
 
 function loadPreviewModule() {
   if (!previewModulePromise) {
-    previewModulePromise = import('./preview.min.js?v=17').catch((error) => {
+    previewModulePromise = import('./preview.min.js?v=18').catch((error) => {
       previewModulePromise = null;
       throw error;
     });
@@ -1249,7 +1249,7 @@ let coverQueue = Promise.resolve();
 
 function loadCoverModule() {
   if (!coverModulePromise) {
-    coverModulePromise = import('./covers.min.js?v=17').catch((error) => {
+    coverModulePromise = import('./covers.min.js?v=18').catch((error) => {
       coverModulePromise = null;
       throw error;
     });

@@ -1,7 +1,7 @@
 // Client-side cover generator (admin only, loaded on demand).
 // Renders the first page/sheet/slide (or a content excerpt) with the same
 // self-hosted preview libraries, uploads a JPEG to R2, and returns its URL.
-import { renderPreview, classifyExt } from './preview.min.js?v=17';
+import { renderPreview, classifyExt } from './preview.min.js?v=18';
 
 const HTML2CANVAS_PATH = '/assets/vendor/html2canvas/1.4.1/html2canvas.esm.js';
 const JSZIP_PATH = '/assets/vendor/jszip/3.10.2/jszip.min.js';

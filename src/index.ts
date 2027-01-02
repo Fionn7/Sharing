@@ -204,11 +204,11 @@ function htmlError(status: number, title: string, message: string): Response {
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f3ef">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111111">
 <title>${escapeHtml(title)} · Sharing</title>
-<link rel="stylesheet" href="/assets/styles.min.css?v=17">
+<link rel="stylesheet" href="/assets/styles.min.css?v=18">
 </head>
 <body class="error-page">
 <main class="error-card">
-<a class="brand" href="/" title="Sharing 首页"><span class="brand-mark" aria-hidden="true"><img src="/assets/logo-mark.svg?v=17" alt="" width="30" height="30"></span><span class="brand-word">Sharing</span></a>
+<a class="brand" href="/" title="Sharing 首页"><span class="brand-mark" aria-hidden="true"><img src="/assets/logo-mark.svg?v=18" alt="" width="30" height="30"></span><span class="brand-word">Sharing</span></a>
   <h1>${escapeHtml(title)}</h1>
   <p>${escapeHtml(message)}</p>
   <a class="btn btn-accent" href="/">回到首页</a>

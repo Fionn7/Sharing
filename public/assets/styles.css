@@ -335,6 +335,10 @@ html.is-sidebar-expanded .console-shell { grid-template-columns: 248px minmax(0,
   background: var(--bg);
 }
 
+/* Keep the sidebar sections at their natural height; a short viewport scrolls
+   the sidebar instead of letting its filters overlap the storage block. */
+.console-sidebar > * { flex: 0 0 auto; }
+
 .console-sidebar-head {
   display: flex;
   align-items: center;

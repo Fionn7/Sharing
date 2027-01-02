@@ -75,7 +75,7 @@ function iconNode(id) {
   svg.setAttribute('class', 'icon');
   svg.setAttribute('aria-hidden', 'true');
   const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-  use.setAttribute('href', `/assets/icons.svg?v=17#i-${id}`);
+  use.setAttribute('href', `/assets/icons.svg?v=18#i-${id}`);
   svg.appendChild(use);
   return svg;
 }

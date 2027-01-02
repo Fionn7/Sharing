@@ -104,7 +104,7 @@
 
 ### 滚动与页脚
 
-- **滚动归属**：桌面保留文件列表内部滚动，以配合右侧速览的固定高度布局；文件列表、桌面侧栏与快速预览的查看器滚到自身边界后，会把后续滚轮交给页面（`overscroll-behavior` 不设为 `contain`），不需要把鼠标移到空白处才能继续滚动页面。全屏预览的查看器仍保留 `contain`，避免滚动时带动背后的主页面。移动端（≤1199px）沿用页面滚动，文件列表没有内部滚动。常见桌面高度下页面按 100vh 排版，通常只有文件列表在滚动；较矮窗口、管理员面板展开或快速预览内容超出时，页面才会出现滚动。
+- **滚动归属**：桌面保留文件列表内部滚动，以配合右侧速览的固定高度布局；文件列表、桌面侧栏与快速预览的查看器滚到自身边界后，会把后续滚轮交给页面（`overscroll-behavior` 不设为 `contain`），不需要把鼠标移到空白处才能继续滚动页面。较矮的桌面窗口下，侧栏各区块保持自然高度并由侧栏自身滚动（`.console-sidebar > * { flex: 0 0 auto; }`），分类与空间概览不会互相重叠。全屏预览的查看器仍保留 `contain`，避免滚动时带动背后的主页面。移动端（≤1199px）沿用页面滚动，文件列表没有内部滚动。常见桌面高度下页面按 100vh 排版，通常只有文件列表在滚动；较矮窗口、管理员面板展开或快速预览内容超出时，页面才会出现滚动。
 - **页脚**：首页与分享页的 “© 年份 Sharing / Fionn7” 版权页脚已移除；分享页仍保留链接到期提示。对应 CSS（`.console-footer`、`.site-footer`）与 `{{YEAR}}` 占位符一并删除，`index.html` 不再有页脚加载前的隐藏逻辑。
 
 ## 7. 动效
@@ -142,7 +142,7 @@
 
 | 指标 | 旧版（深色玻璃拟态） | 当前版本 |
 | --- | --- | --- |
-| 首页传输体积 | 约 960 KB | 生产约 **70.7–72.7 KiB**（本地约 47.2 KiB）；手记 CSS、首屏大图、关于板块与装饰动效已移除 |
+| 首页传输体积 | 约 960 KB | 生产约 **71.9–72.8 KiB**（本地约 47.2 KiB）；手记 CSS、首屏大图、关于板块与装饰动效已移除 |
 | 首屏数据请求 | `/api/session` → `/api/files` 串行 | 只请求 `/api/files`（`<head>` 提前预取，与 CSS/JS 并行）；公开匿名响应在 Cloudflare 边缘缓存 15 秒 |
 | 静态资源缓存 | `max-age=604800`（7 天） | `max-age=31536000, immutable`（1 年，`?v=` 版本化）；HTML `max-age=0, must-revalidate` |
 | 构建产物 | 未压缩源文件 | `styles.min.css`（原始体积 −20%）、`app.min.js`（−31%）、`preview.min.js`（−48%）、`share.min.js`、`covers.min.js`（−45%），由 esbuild 生成 |
@@ -151,20 +151,20 @@
 | 预览与封面依赖 | PDF iframe + jsDelivr / esm.sh 上的 Office 库 | 约 7.8 MB 自托管 vendor 全部按需加载，首屏不加载；无运行时 CDN 请求。`covers.min.js` 只在生成封面时导入，html2canvas 仅在管理员生成封面时加载 |
 | 大 PDF | 交给浏览器内置查看器 | 292 页 / 20 MB 示例：本地打开约 0.9 s，跳页约 0.5 s（页面懒渲染；查看器逻辑未改，沿用上一轮测量） |
 | Lighthouse 移动端（本地） | 63 / 72 / 75 / 83 | **100 / 100 / 100 / 100**（47.2 KiB，FCP 1.0s / LCP 1.3s / TBT 0ms / CLS 0） |
-| Lighthouse 移动端（生产） | — | **99 / 100 / 81 / 100**（三次为 99 / 99 / 98，70.7–72.7 KiB） |
-| 首屏 FCP / LCP（生产） | FCP 4.9s / LCP 7.1s | FCP 1.4–1.6s / LCP 1.5–2.0s（TBT 20–120ms，CLS 0） |
+| Lighthouse 移动端（生产） | — | **100 / 100 / 81 / 100**（三次为 98 / 100 / 98，71.9–72.8 KiB） |
+| 首屏 FCP / LCP（生产） | FCP 4.9s / LCP 7.1s | FCP 1.1–1.7s / LCP 1.6–2.0s（TBT 40–110ms，CLS 0） |
 
-演进记录：手记版本地首屏 47.8 KiB；侧栏布局约 50.1 KiB；移除关于板块和侧栏/顶栏标签后约 48.3 KiB；加入 10 GB 分片上传客户端后约 49.9 KiB；加入极光品牌与指针/卡片动效后约 56.8 KiB；2027-01-02 改为极简线条后本地 **52.6 KiB**、生产 **75.9–76.8 KiB**；同日访问优化（esbuild 压缩、去掉 `/api/session` 串行请求、`/api/files` 边缘缓存与预取、静态资源 1 年 immutable）后本地 **45.9 KiB**、生产 **69.5–70.4 KiB**；随后加入文件封面（网格懒加载缩略图，生成库仅管理员按需加载）后本地 **47.3 KiB**、生产 **71.3–73.0 KiB**，Lighthouse 本地仍为 100 / 100 / 100 / 100、生产仍为 99 / 100 / 81 / 100；再移除版权页脚并统一滚动链后本地 **47.2 KiB**、生产 **70.7–72.7 KiB**，Lighthouse 本地 100 / 100 / 100 / 100、生产三次 99 / 99 / 98。
+演进记录：手记版本地首屏 47.8 KiB；侧栏布局约 50.1 KiB；移除关于板块和侧栏/顶栏标签后约 48.3 KiB；加入 10 GB 分片上传客户端后约 49.9 KiB；加入极光品牌与指针/卡片动效后约 56.8 KiB；2027-01-02 改为极简线条后本地 **52.6 KiB**、生产 **75.9–76.8 KiB**；同日访问优化（esbuild 压缩、去掉 `/api/session` 串行请求、`/api/files` 边缘缓存与预取、静态资源 1 年 immutable）后本地 **45.9 KiB**、生产 **69.5–70.4 KiB**；随后加入文件封面（网格懒加载缩略图，生成库仅管理员按需加载）后本地 **47.3 KiB**、生产 **71.3–73.0 KiB**，Lighthouse 本地仍为 100 / 100 / 100 / 100、生产仍为 99 / 100 / 81 / 100；最终版本（移除版权页脚、统一滚动链并修复短窗口侧栏）本地 **47.2 KiB**、生产 **71.9–72.8 KiB**，Lighthouse 本地 100 / 100 / 100 / 100、生产三次 98 / 100 / 98（最佳 100 / 100 / 81 / 100）。
 
-本地 Lighthouse 最终版本（移除页脚、统一滚动链后）为 100 / 100 / 100 / 100（47.2 KiB，FCP 1.0s / LCP 1.3s / TBT 0ms / CLS 0）；封面版本此前为 100 / 100 / 100 / 100（47.3 KiB），访问优化版本为 45.8–45.9 KiB。生产端最终版本三次为 99 / 99 / 98（传输 70.7–72.7 KiB，FCP 1.4–1.6s、LCP 1.5–2.0s、TBT 20–120ms、CLS 0），上表取第一次（99 / 100 / 81 / 100，70.7 KiB，FCP 1.6s / LCP 2.0s / TBT 20ms）；封面版本三次为 99 / 100 / 81 / 100，访问优化版本三次为 98 / 99 / 98（69.5–70.4 KiB）。
+本地 Lighthouse 最终版本（移除页脚、统一滚动链并修复短窗口侧栏后）为 100 / 100 / 100 / 100（47.2 KiB，FCP 1.1s / LCP 1.3s / TBT 0ms / CLS 0）；封面版本此前为 100 / 100 / 100 / 100（47.3 KiB），访问优化版本为 45.8–45.9 KiB。生产端最终版本三次为 98 / 100 / 98（传输 71.9–72.8 KiB，FCP 1.1–1.7s、LCP 1.6–2.0s、TBT 40–110ms、CLS 0），上表取第二次（100 / 100 / 81 / 100，72.7 KiB，FCP 1.1s / LCP 1.6s / TBT 50ms）；封面版本三次为 99 / 100 / 81 / 100，访问优化版本三次为 98 / 99 / 98（69.5–70.4 KiB）。
 
-生产 Lighthouse 的 FCP / LCP 受网络与 CPU 波动影响明显：访问优化版本曾测到 FCP 1.2s / LCP 1.4s，而最终版本采集时为 1.4–1.6s / 1.5–2.0s，因此不宜把 Lighthouse 的 FCP / LCP 变化直接归因于代码；传输体积、请求结构与 Best Practices 则稳定。最终版本首屏传输比访问优化版本增加约 1.2–2.3 KiB（主要是 `app.min.js` 与 `styles.min.css` 的封面逻辑与样式；`covers.min.js` 和 html2canvas 不在首屏加载）。Best Practices 81 来自 Cloudflare 边缘注入的 `/cdn-cgi/challenge-platform/scripts/jsd/main.js`（使用了已弃用 API），本地该项为 100；SEO 为 100。
+生产 Lighthouse 的 FCP / LCP 受网络与 CPU 波动影响明显：访问优化版本曾测到 FCP 1.2s / LCP 1.4s，而最终版本采集时为 1.1–1.7s / 1.6–2.0s，因此不宜把 Lighthouse 的 FCP / LCP 变化直接归因于代码；传输体积、请求结构与 Best Practices 则稳定。最终版本首屏传输约 71.9–72.8 KiB，比访问优化版本的 69.5–70.4 KiB 多约 1.5–3.3 KiB（主要是 `app.min.js` 与 `styles.min.css` 的封面逻辑与样式；`covers.min.js` 和 html2canvas 不在首屏加载）。Best Practices 81 来自 Cloudflare 边缘注入的 `/cdn-cgi/challenge-platform/scripts/jsd/main.js`（使用了已弃用 API），本地该项为 100；SEO 为 100。
 
 ### 加载路径与缓存
 
 - **首屏只等一次数据请求**：`.file-row` 需要 `/api/files`。首页 `<head>` 的固定内联脚本在读取侧栏偏好后立即发起一次同源 `GET /api/files`（`credentials: 'same-origin'`），与 CSS/JS 并行下载；`app.min.js` 的 `apiJson` 在首次调用时直接复用这个 Promise。`handleGetFiles` 在响应中返回调用者自己的 `admin` 与 `adminConfigured`，因此初始化不再先请求 `/api/session`（该接口仍保留给 API 客户端与 smoke test）。预先发起失败时会以 `{ error }` 形式交回 `loadFiles`，由现有错误界面处理，不会产生未处理的 Promise 拒绝。
 - **公开文件列表边缘缓存**：`GET /api/files` 在 `LIBRARY_PUBLIC = "true"` 且请求没有有效管理员 Cookie 时，用固定缓存键（不含 Cookie）写入 Cloudflare Cache API，TTL 15 秒（`PUBLIC_FILES_CACHE_SECONDS`）。命中时直接返回缓存，浏览器侧仍为 `Cache-Control: no-store`；`X-Sharing-Cache: HIT/MISS` 标出缓存状态。管理员 Cookie 请求始终绕过缓存并直接读取 R2；上传、分片完成和删除会调用 `purgeFileListCache` 删除当前节点缓存；其他边缘节点最多陈旧 15 秒。私有模式不写缓存。
-- **静态资源缓存**：`public/_headers` 把 `/assets/*` 设为 `Cache-Control: public, max-age=31536000, immutable`，所有 CSS/JS/SVG/OG 引用都带 `?v=`（当前 `?v=17`），`vendor/` 用 `<name>/<version>/` 目录；HTML 仍由 Cloudflare 边缘缓存、浏览器每次重新验证。首页加 `<link rel="modulepreload" href="/assets/app.min.js?v=17">`，让首屏模块与 CSS 同时开始下载。
+- **静态资源缓存**：`public/_headers` 把 `/assets/*` 设为 `Cache-Control: public, max-age=31536000, immutable`，所有 CSS/JS/SVG/OG 引用都带 `?v=`（当前 `?v=18`），`vendor/` 用 `<name>/<version>/` 目录；HTML 仍由 Cloudflare 边缘缓存、浏览器每次重新验证。首页加 `<link rel="modulepreload" href="/assets/app.min.js?v=18">`，让首屏模块与 CSS 同时开始下载。
 - **构建期压缩**：`scripts/minify-assets.mjs` 用 esbuild 从 `styles.css` / `app.js` / `preview.js` / `share.js` / `covers.js` 生成 `styles.min.css`（65.6→52.2 KB 原始）、`app.min.js`（60.1→41.7 KB）、`preview.min.js`（60.3→31.5 KB）、`share.min.js`（600→392 B）、`covers.min.js`（22.9→12.7 KB）。页面、`modulepreload` 与动态 `import()` 都引用 `.min` 文件；源文件留在同目录便于修改，`npm run dev` / `npm run build` / `npm run deploy` 都会重新生成。
 - **封面按需加载**：访客首屏不加载 `covers.min.js` 或 html2canvas；网格里的封面图是 `loading="lazy"` 的 `/thumb/` 图片，列表视图不请求封面，悬停卡复用已缓存的封面。`/api/files` 在列出文件后额外列出 `thumbs/` 前缀（一次 R2 list），用于给文件附加 `thumb` 字段；响应仍走 15 秒公开边缘缓存。管理员上传或补齐封面时才会加载 `covers.min.js`（约 12 KB）并按需加载 html2canvas（约 200 KB）。
 
@@ -199,7 +199,7 @@
 - 升级预览库：更新 `package.json` 依赖后运行 `npm run vendor`；同步修改 `preview.js` 顶部的 `VENDOR` 版本路径与 `covers.js` 的 html2canvas 路径。`scripts/copy-vendor.mjs` 会重新复制 PDF.js 资源并用 esbuild 打包 pptx-preview 与 html2canvas。
 - 改上传：前端阈值在 `app.js` 的 `MULTIPART_THRESHOLD`（32 MiB），服务端每片大小在 `src/index.ts` 的 `MULTIPART_PART_SIZE`（32 MiB），总上限由 `MAX_UPLOAD_MB` 控制（默认 10240）；三者与 `README.md`、`wrangler.toml` 的说明保持一致。
 - 改缓存：`/api/files` 的公开边缘缓存 TTL 是 `src/index.ts` 的 `PUBLIC_FILES_CACHE_SECONDS`（15 秒），写操作后调用 `purgeFileListCache`；静态资源策略在 `public/_headers`。调整后同步 README / DESIGN / SECURITY。
-- 新增 / 更新静态资源时记得同步 `?v=` 版本号（当前为 `?v=17`）并运行 `npm run build`；图标精灵的引用同样要带版本，如 `/assets/icons.svg?v=17#i-grid`。资源现在缓存 1 年 immutable，忘记提升版本号会让回访用户长期使用旧文件。
+- 新增 / 更新静态资源时记得同步 `?v=` 版本号（当前为 `?v=18`）并运行 `npm run build`；图标精灵的引用同样要带版本，如 `/assets/icons.svg?v=18#i-grid`。资源现在缓存 1 年 immutable，忘记提升版本号会让回访用户长期使用旧文件。
 
 ## 12. 素材
 
